@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-and-pack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout nodeseek-extension
+        uses: actions/checkout@v4
+        with:
+          path: nodeseek-extension
+
+      - name: Checkout upstream nodeseek-ui (read-only)
+        uses: actions/checkout@v4
+        with:
+          repository: youbilin/nodeseek-theme
+          path: nodeseek-ui
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: nodeseek-extension/package-lock.json
+
+      - name: Install extension dependencies
+        working-directory: nodeseek-extension
+        run: npm ci
+
+      - name: Inspect upstream themes
+        working-directory: nodeseek-extension
+        run: npm run upstream:list
+
+      - name: Typecheck & Build MV3 Extension
+        working-directory: nodeseek-extension
+        run: npm run verify
+
+      - name: Pack Release Archive
+        working-directory: nodeseek-extension
+        run: npm run pack
+
+      - name: Upload Extension Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nodeseek-extension-dist
+          path: nodeseek-extension/release/*.zip

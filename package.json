@@ -1,0 +1,30 @@
+{
+  "name": "nodeseek-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome Manifest V3 Extension for the NodeSeek Theme Ecosystem — All-in-one theme switcher with Zero-FOUC document_start injection",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "upstream:list": "node scripts/discover-upstream.mjs list",
+    "upstream:json": "node scripts/discover-upstream.mjs json",
+    "dev": "node scripts/dev-watch.mjs",
+    "build": "node scripts/build-ext.mjs",
+    "typecheck": "node scripts/build-ext.mjs --catalog-only && tsc --noEmit",
+    "pack": "node scripts/build-ext.mjs && node scripts/pack-zip.mjs",
+    "verify": "npm run typecheck && npm run build"
+  },
+  "dependencies": {
+    "preact": "^10.25.4"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.9.3",
+    "@types/chrome": "^0.0.299",
+    "@types/node": "^22.10.5",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.11"
+  }
+}

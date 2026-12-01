@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build & release artifacts
+dist/
+release/
+*.zip
+*.crx
+*.pem
+
+# Generated build metadata
+src/shared/generated-catalog.ts
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log
