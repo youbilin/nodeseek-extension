@@ -139,7 +139,7 @@ sequenceDiagram
 ### 5.2 `ISOLATED` World、二进制图床代理与表情本地化
 
 - **安全隔离**：主题运行在 `ISOLATED` World，上游全仓仅访问 `window.__config__`，通过 `installEarlyConfigCapture()` 从共享 DOM 捕获 `<script id="temp-script">` 即可完整恢复登录态与帖子数据。
-- **NodeImage 代理（`gm-xhr-shim.ts` + `xhr-proxy.ts`）**：Content 侧将 `FormData` 中的 `File`/`Blob` 转为 Base64 结构化条目发往后台；Service Worker 严格校验 `sender.id`、来源 Tab 域名与目标 `https:` 主机白名单后重建 `FormData` 并携带 `credentials: 'include'` 发起请求。
+- **NodeImage 代理与 DNR 规则（`gm-xhr-shim.ts` + `xhr-proxy.ts` + `dnr-nodeimage.json`）**：Content 侧将 `FormData` 中的 `File`/`Blob` 转为 Base64 结构化条目发往后台；Service Worker 严格校验 `sender.id`、来源（NodeSeek 标签页或本扩展侧边栏）与目标 `https:` 主机白名单后重建 `FormData` 并携带 `credentials: 'include'` 发起请求。同时通过 `declarativeNetRequestWithHostAccess` 静态规则剥离发往 `api.nodeimage.com` 的 `Origin: chrome-extension://<id>` 请求头，彻底避免服务端 Express CORS 中间件返回 HTTP 500。
 - **本地表情包**：构建期将 `../nodeseek-ui/assets/stickers/**` 纳入 `web_accessible_resources`（仅限 `nodeseek.com`），`prelude.ts` 设置 `window.__NS_STICKER_ASSET_BASE__` 实现面板 0ms 本地预览。
 
 ---
@@ -152,6 +152,7 @@ sequenceDiagram
 | `permissions` | `scripting` | 动态注册与注销唯一激活主题的 `document_start` 脚本 |
 | `permissions` | `sidePanel` | 在浏览器侧边栏承载 NodeSeek Theme Studio 统一工作台 |
 | `permissions` | `alarms` | 可选未读通知角标低频轮询（最小间隔 3 分钟，默认关闭） |
+| `permissions` | `declarativeNetRequestWithHostAccess` | 剥离后台发往 `api.nodeimage.com` 的 `chrome-extension://` Origin 头（基于已有 `host_permissions`，无额外安装警告） |
 | `host_permissions` | `https://www.nodeseek.com/*`, `https://nodeseek.com/*` | 在目标社区站点注入主题界面 |
 | `host_permissions` | `https://api.nodeimage.com/*`, `https://www.nodeimage.com/*`, `https://nodeimage.com/*` | 对齐油猴 `@connect`，支持图床自动获取 Key 与粘贴传图 |
 

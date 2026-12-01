@@ -89,10 +89,43 @@ node scripts/build-ext.mjs --theme=apple-ui
 | 通过 `npm run theme:create` 新增主题 | 否 | 自动发现并展示在 Side Panel 画廊，继承全部「共同设置」；若需专属配置项，在 `ThemeDetailPanel.tsx` 补充表单即可 |
 | `shared/router/paths.ts` 新增登录/排除路由 | 否 | 构建期自动更新 `UPSTREAM_EXCLUDED_PATHS` 与动态脚本 `excludeMatches` |
 | `theme.json` 新增 `userscript.connect` 域名 | 否 | 构建期自动追加至 `manifest.json` 的 `host_permissions` 与 `xhr-proxy.ts` 白名单 |
-| `assets/stickers/` 新增官方表情组 | 否 | 构建期自动拷贝至 `dist/assets/stickers/`，Side Panel 表情开关同步自动识别 |
+| `assets/stickers/` 新增或更新内置表情包 | 否 | 在上游运行 `npm run sticker:create` / `sticker:sync` 后，扩展运行 `npm run verify` 自动拷贝至 `dist/assets/stickers/`，Side Panel「表情包」页与 4 套主题自动识别 |
 | 上游引入了新的 `GM_*` API | **是** | 在 `src/runtime/` 补充对应垫片并在 `prelude.ts` 注册 |
 
-> **硬性红线**：任何情况下都不应为了兼容扩展而反向修改 `../nodeseek-ui` 内的文件。
+### 3.1 新增与更新内置表情包完整步骤
+
+内置表情包统一采用 **目录即清单（`assets/stickers/<pack-id>/pack.json`）** 规范，维护只需在 `../nodeseek-ui` 执行 CLI 脚手架，油猴版与 Chrome 扩展版会自动保持同步：
+
+```bash
+cd ../nodeseek-ui
+
+# 1. 查看当前所有内置表情包（张数、总体积、托管状态）
+npm run sticker:list
+
+# 2. 从本地文件夹一键新增内置表情包（自动拷图、可选顺序编号、生成 pack.json 并刷新清单）
+npm run sticker:create -- capoo "猫猫虫咖波" --from="D:/Downloads/capoo" --rename-seq
+
+# 3. 往已有内置包增删或替换图片后，重新扫描并更新清单
+npm run sticker:sync
+
+# 4. （可选）为某个内置包一键上传 NodeImage 加速直链写入 pack.json（原图仍永久保存在仓库，默认兜底 GitHub Raw + jsDelivr）
+npm run sticker:upload -- capoo --api-key="你的NodeImageKey"
+# 或在创建时直接追加 --upload-nodeimage
+```
+
+完成后回到扩展仓库重新构建/打包即可生效：
+
+```bash
+cd ../nodeseek-extension
+npm run verify   # 更新 dist/（自动同步 assets/stickers/**）
+npm run pack     # 如需生成最新 release/nodeseek-extension-v*.zip
+```
+
+> **目录规范说明**：
+> - `pack-id` 仅允许 2~32 位小写字母、数字、连字符或下划线（如 `lulu18`、`capoo`）。
+> - 支持格式：`png` / `jpg` / `jpeg` / `gif` / `webp` / `avif`，单张建议不超过 5MB。
+> - `pack.json` 中若配置了 `hostedUrls` 映射，发帖将优先输出高速 NodeImage 直链；未配置时自动回退至 GitHub Raw + jsDelivr 镜像，扩展侧边栏与页内选择器始终走本地 `dist/assets/stickers/` 实现 0ms 预览。
+> - 侧边栏「表情包」中导出的自定义表情离线 ZIP（含 `pack.json` + `images/`）与内置包格式兼容，解压后可直接转存为内置表情包。
 
 ---
 
@@ -125,13 +158,12 @@ node scripts/build-ext.mjs --theme=apple-ui
 
 ### 5.2 真机浏览器验收
 
-- [ ] **Side Panel 唤起与三分区流转**：点击工具栏图标直接拉出右侧侧边栏；切换「主题 / 共同设置 / 扩展与备份」与各主题「⚙ 专属设置」下钻顺滑无报错。
+- [ ] **Side Panel 唤起与四分区流转**：点击工具栏图标直接拉出右侧侧边栏；切换「主题 / 表情包 / 共同设置 / 扩展与备份」与各主题「⚙ 专属设置」下钻顺滑无报错，顶部状态条准确反映当前标签页状态。
 - [ ] **首帧 Zero-FOUC 验证**：在深色模式下硬刷新 `https://www.nodeseek.com/` 与 `/post-*`，无原版白屏闪烁。
 - [ ] **全主题互斥切换与防丢稿保护**：依次切换 4 套主题与原版 NodeSeek；在回复框有文字时切换，确认弹出防丢稿确认横幅而非直接刷新。
-- [ ] **分层生效验证**：Side Panel 切深浅色 0ms 无刷新实时生效；修改过滤词/TG 壁纸/Claude Logo 后底部出现「应用并刷新当前页」条，点击刷新后准确生效。
-- [ ] **双向同步验证**：在 NodeSeek 页面内打开主题原生 `SettingsModal` 修改关键词过滤或 TG 壁纸，确认 Side Panel 实时反映最新状态。
-- [ ] **NodeImage 图床上传**：在编辑器粘贴截图，确认 `xhr-proxy.ts` 正确完成 `FormData` 二进制上传与自动获取 API Key。
-- [ ] **本地表情包加速**：打开表情面板，确认 `lulu18/*.gif` 走 `chrome-extension://` 本地加载，发帖输出公网链接。
+- [ ] **全量 0ms 双向热同步验证**：Side Panel 与任意 NodeSeek 标签页切换深浅色（含侧边栏自身界面）、修改过滤词、TG 壁纸、Claude Logo、上传自定义表情，均 0ms 无刷新实时生效且互不覆盖。
+- [ ] **NodeImage 图床上传与诊断**：在侧边栏「共同设置」点击「一键自动获取 / 验证 Key」成功，在编辑器粘贴截图或侧边栏拖入本地表情包直传 NodeImage 无 500 报错。
+- [ ] **表情包本地加速与离线 ZIP 备份**：内置表情包走 `chrome-extension://` 0ms 加载；自定义表情支持死链体检、打包导出离线 ZIP（含 `pack.json` + `images/` 原图）及三模式导入恢复。
 - [ ] **安全排除边界**：访问 `/signIn.html`、`/register.html` 及 Cloudflare Turnstile 页面，确认扩展零注入。
 
 ---

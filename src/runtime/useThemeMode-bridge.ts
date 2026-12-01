@@ -20,12 +20,15 @@ export const EXT_COLOR_MODE_EVENT = 'ns-ext:apply-color-mode';
 
 export function useThemeMode(options: UseThemeModeOptions) {
   const result = upstreamUseThemeMode(options);
-  const { setMode } = result;
+  const { mode, setMode } = result;
 
   useEffect(() => {
     const onExternalMode = (event: Event) => {
       const detail = (event as CustomEvent<{ mode?: ExtColorMode }>).detail;
-      if (detail?.mode === 'auto' || detail?.mode === 'light' || detail?.mode === 'dark') {
+      if (
+        (detail?.mode === 'auto' || detail?.mode === 'light' || detail?.mode === 'dark') &&
+        detail.mode !== mode
+      ) {
         setMode(detail.mode);
       }
     };
@@ -33,7 +36,7 @@ export function useThemeMode(options: UseThemeModeOptions) {
     return () => {
       window.removeEventListener(EXT_COLOR_MODE_EVENT, onExternalMode);
     };
-  }, [setMode]);
+  }, [mode, setMode]);
 
   return result;
 }

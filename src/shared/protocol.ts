@@ -41,6 +41,17 @@ export interface ProxyXhrResponse {
   error?: string;
 }
 
+export interface NodeImageFetchKeyRequestMessage {
+  type: 'NS_EXT_NODEIMAGE_FETCH_KEY';
+}
+
+export interface NodeImageFetchKeyResponse {
+  ok: boolean;
+  status: number;
+  apiKey?: string;
+  message: string;
+}
+
 export interface SwitchThemeRequestMessage {
   type: 'NS_EXT_SWITCH_THEME';
   payload: {
@@ -62,6 +73,8 @@ export interface SetColorModeRequestMessage {
   type: 'NS_EXT_SET_COLOR_MODE';
   payload: {
     mode: ExtColorMode;
+    /** Optional tab ID of the originator (when triggered in-page) to avoid echoing back. */
+    sourceTabId?: number;
   };
 }
 
@@ -70,6 +83,46 @@ export interface ReloadActiveTabRequestMessage {
   payload?: {
     forceReload?: boolean;
   };
+}
+
+export interface ReloadAllTabsRequestMessage {
+  type: 'NS_EXT_RELOAD_ALL_TABS';
+  payload?: {
+    forceReload?: boolean;
+  };
+}
+
+export interface ReloadAllTabsResponse {
+  ok: boolean;
+  reloadedCount: number;
+  skippedDirtyCount: number;
+  totalTabs: number;
+}
+
+export type TabConnectionStatus =
+  | 'connected'
+  | 'paused'
+  | 'excluded'
+  | 'non-nodeseek'
+  | 'unmounted';
+
+export interface GetTabStatusRequestMessage {
+  type: 'NS_EXT_GET_TAB_STATUS';
+}
+
+export interface GetTabStatusResponse {
+  status: TabConnectionStatus;
+  activeTabUrl?: string;
+  mountedThemeId?: string;
+  openNodeSeekTabs: number;
+}
+
+export interface OpenOrFocusNodeSeekRequestMessage {
+  type: 'NS_EXT_OPEN_OR_FOCUS_NODESEEK';
+}
+
+export interface SyncRuntimeStateRequestMessage {
+  type: 'NS_EXT_SYNC_RUNTIME_STATE';
 }
 
 export interface CheckDirtyComposerMessage {
@@ -88,6 +141,15 @@ export interface ApplyColorModeMessage {
   };
 }
 
+export interface PingTabMessage {
+  type: 'NS_EXT_PING';
+}
+
+export interface PingTabResponse {
+  ok: true;
+  themeId: string;
+}
+
 export interface SwitchActionResponse {
   ok: boolean;
   reloadedTabId?: number;
@@ -98,9 +160,17 @@ export interface SwitchActionResponse {
 
 export type ExtRuntimeMessage =
   | ProxyXhrRequestMessage
+  | NodeImageFetchKeyRequestMessage
   | SwitchThemeRequestMessage
   | ToggleMasterSwitchRequestMessage
   | SetColorModeRequestMessage
-  | ReloadActiveTabRequestMessage;
+  | ReloadActiveTabRequestMessage
+  | ReloadAllTabsRequestMessage
+  | GetTabStatusRequestMessage
+  | OpenOrFocusNodeSeekRequestMessage
+  | SyncRuntimeStateRequestMessage;
 
-export type ExtTabMessage = CheckDirtyComposerMessage | ApplyColorModeMessage;
+export type ExtTabMessage =
+  | CheckDirtyComposerMessage
+  | ApplyColorModeMessage
+  | PingTabMessage;

@@ -29,6 +29,12 @@ function toPosix(p) {
   return p.replace(/\\/g, '/');
 }
 
+/** Case-normalised POSIX path comparison (handles Windows drive-letter casing). */
+function normPath(p) {
+  const posix = toPosix(p).split('?')[0];
+  return process.platform === 'win32' ? posix.toLowerCase() : posix;
+}
+
 /** Writes `src/shared/generated-catalog.ts` from the read-only upstream snapshot. */
 export function writeGeneratedCatalog(upstream) {
   mkdirSync(join(extRoot, 'src', 'shared'), { recursive: true });
@@ -105,22 +111,21 @@ function createPreactAliases() {
  * live reactivity and zero reload, without modifying any upstream file.
  */
 function redirectUseThemeModePlugin(upstreamRoot) {
-  const upstreamHookAbs = toPosix(resolve(upstreamRoot, 'shared/hooks/useThemeMode.ts'));
+  const upstreamHookNorm = normPath(resolve(upstreamRoot, 'shared/hooks/useThemeMode.ts'));
   const bridgeAbs = toPosix(resolve(extRoot, 'src/runtime/useThemeMode-bridge.ts'));
+  const bridgeNorm = normPath(bridgeAbs);
 
   return {
     name: 'ns-ext-use-theme-mode-bridge',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer) return null;
-      const cleanImporter = toPosix(importer).split('?')[0];
-      if (cleanImporter === bridgeAbs) return null;
+      if (normPath(importer) === bridgeNorm) return null;
 
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       if (!resolved) return null;
 
-      const cleanId = toPosix(resolved.id).split('?')[0];
-      if (cleanId === upstreamHookAbs) {
+      if (normPath(resolved.id) === upstreamHookNorm) {
         return bridgeAbs;
       }
       return null;
@@ -269,6 +274,7 @@ function writeManifest(upstream) {
   const hostPermissions = [
     ...upstream.origins.map((o) => `${o.replace(/\/+$/, '')}/*`),
     ...upstream.connectHosts.map((host) => `https://${host}/*`),
+    'https://*.nodeimage.com/*',
   ];
 
   const manifest = {
@@ -303,8 +309,17 @@ function writeManifest(upstream) {
       service_worker: 'background.js',
       type: 'module',
     },
-    permissions: ['storage', 'scripting', 'alarms', 'sidePanel'],
+    permissions: ['storage', 'scripting', 'alarms', 'sidePanel', 'declarativeNetRequestWithHostAccess'],
     host_permissions: [...new Set(hostPermissions)],
+    declarative_net_request: {
+      rule_resources: [
+        {
+          id: 'nodeimage_origin_fix',
+          enabled: true,
+          path: 'dnr-nodeimage.json',
+        },
+      ],
+    },
     web_accessible_resources: [
       {
         resources: ['assets/stickers/*'],
@@ -328,6 +343,35 @@ function writeManifest(upstream) {
   };
 
   writeFileSync(join(distDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+
+  // Strip Chrome's automatic `Origin: chrome-extension://<id>` header on
+  // Service Worker requests to api.nodeimage.com (whose Express CORS middleware
+  // otherwise throws HTTP 500 Internal Server Error for chrome-extension origins).
+  const dnrRules = [
+    {
+      id: 1,
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [
+          {
+            header: 'origin',
+            operation: 'remove',
+          },
+        ],
+      },
+      condition: {
+        requestDomains: ['api.nodeimage.com'],
+        excludedInitiatorDomains: ['nodeimage.com', 'www.nodeimage.com', 'api.nodeimage.com'],
+        resourceTypes: ['xmlhttprequest', 'other'],
+      },
+    },
+  ];
+  writeFileSync(
+    join(distDir, 'dnr-nodeimage.json'),
+    JSON.stringify(dnrRules, null, 2) + '\n',
+    'utf8'
+  );
 }
 
 /** Copies extension icons and upstream sticker assets into `dist/`. */

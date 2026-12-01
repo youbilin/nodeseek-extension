@@ -20,6 +20,7 @@
 
 import type {
   AutoCheckinMode,
+  CustomStickerItem,
   ExportMdMode,
   KeywordFilterRule,
   ReportDockWidth,
@@ -28,9 +29,11 @@ import type {
   ThemeMode,
 } from '@ns-shared/types/nodeseek';
 import { DEFAULT_ENABLED_THEME_STICKER_GROUPS } from '@ns-shared/services/sticker-catalog';
+import { normalizeCustomStickerList } from '@ns-shared/services/stickers';
 
 export const SHARED_PROFILE_KEY = 'ns_ext_shared_profile_v1';
 export const LOCAL_STORAGE_MIRROR_KEY = 'ns_ext_ls_mirror_v1';
+export const SHARED_CUSTOM_STICKERS_KEY = 'ns_ext_shared_custom_stickers_v1';
 
 /** Non-visual user asset suffixes redirected to shared keys when `syncSharedData` is ON. */
 export const SHARED_ASSET_SUFFIXES = [
@@ -38,6 +41,7 @@ export const SHARED_ASSET_SUFFIXES = [
   '_history_v1',
   '_drafts_v1',
   '_checkin_date_v1',
+  '_custom_stickers_v1',
 ] as const;
 
 /**
@@ -117,7 +121,7 @@ export const BRIDGED_LS_KEYS = [
 ] as const;
 
 export type BridgedLsKey = (typeof BRIDGED_LS_KEYS)[number];
-export type TgWallpaperMode = 'pattern' | 'solid' | 'minimal';
+export type TgWallpaperMode = 'pattern' | 'gradient' | 'solid';
 
 export interface BridgedLocalStorageMap {
   ns_board_rail_collapsed_v2?: string;
@@ -168,6 +172,7 @@ export interface ClaudeThemePrefs {
   artifactCollapseDefault: boolean;
   fontSize: 'sm' | 'md' | 'lg';
   sidebarCollapsed: boolean;
+  sessionsCollapsed: boolean;
   sidebarWidth: number;
   inspectorWidth: number;
 }
@@ -188,6 +193,7 @@ export const DEFAULT_CLAUDE_THEME_PREFS: ClaudeThemePrefs = {
   artifactCollapseDefault: true,
   fontSize: 'md',
   sidebarCollapsed: false,
+  sessionsCollapsed: false,
   sidebarWidth: 256,
   inspectorWidth: 460,
 };
@@ -262,6 +268,19 @@ export async function saveSharedProfile(patch: Partial<SharedProfile>): Promise<
   const next = normalizeSharedProfile({ ...current, ...patch });
   await chrome.storage.local.set({ [SHARED_PROFILE_KEY]: next });
   return next;
+}
+
+export async function loadSharedCustomStickers(): Promise<CustomStickerItem[]> {
+  const res = await chrome.storage.local.get(SHARED_CUSTOM_STICKERS_KEY);
+  return normalizeCustomStickerList(res[SHARED_CUSTOM_STICKERS_KEY]);
+}
+
+export async function saveSharedCustomStickers(
+  items: CustomStickerItem[]
+): Promise<CustomStickerItem[]> {
+  const normalized = normalizeCustomStickerList(items);
+  await chrome.storage.local.set({ [SHARED_CUSTOM_STICKERS_KEY]: normalized });
+  return normalized;
 }
 
 export function themeSettingsStorageKey(storagePrefix: string): string {
@@ -345,6 +364,7 @@ export async function loadClaudeThemePrefs(): Promise<ClaudeThemePrefs> {
     artifactCollapseDefault: raw.artifactCollapseDefault !== false,
     fontSize,
     sidebarCollapsed: Boolean(raw.sidebarCollapsed),
+    sessionsCollapsed: Boolean(raw.sessionsCollapsed),
     sidebarWidth:
       typeof raw.sidebarWidth === 'number' && Number.isFinite(raw.sidebarWidth)
         ? Math.max(210, Math.min(340, Math.round(raw.sidebarWidth)))
@@ -371,4 +391,51 @@ export async function saveClaudeThemePrefs(
   };
   await chrome.storage.local.set({ [CLAUDE_PREFS_STORAGE_KEY]: next });
   return next;
+}
+
+export async function resetSharedProfile(): Promise<SharedProfile> {
+  const fresh: SharedProfile = {
+    ...DEFAULT_SHARED_PROFILE,
+    keywordFilters: [],
+    blockedUsersLocal: [],
+    enabledThemeStickerGroups: [...DEFAULT_SHARED_PROFILE.enabledThemeStickerGroups],
+  };
+  await chrome.storage.local.set({ [SHARED_PROFILE_KEY]: fresh });
+  return fresh;
+}
+
+export async function resetThemeSpecificSettings(
+  themeId: string,
+  storagePrefix: string
+): Promise<void> {
+  if (themeId === 'apple-ui') {
+    await savePerThemeLayout(storagePrefix, {
+      ...DEFAULT_PER_THEME_LAYOUT,
+      primaryNavKeys: [...DEFAULT_PRIMARY_NAV_KEYS],
+    });
+  } else if (themeId === 'modern-board') {
+    await Promise.all([
+      savePerThemeLayout(storagePrefix, {
+        ...DEFAULT_PER_THEME_LAYOUT,
+        primaryNavKeys: [...DEFAULT_PRIMARY_NAV_KEYS],
+      }),
+      saveBridgedLocalStorage({
+        ns_board_rail_collapsed_v2: '0',
+        ns_board_stream_w_v2: '404',
+      }),
+    ]);
+  } else if (themeId === 'tg') {
+    await saveBridgedLocalStorage({
+      ns_tg_wallpaper_v1: 'pattern',
+      ns_tg_align_me_v1: '1',
+      ns_tg_list_w_v1: '380',
+    });
+  } else if (themeId === 'claude-code') {
+    await chrome.storage.local.set({
+      [CLAUDE_PREFS_STORAGE_KEY]: {
+        ...DEFAULT_CLAUDE_THEME_PREFS,
+        logo: { ...DEFAULT_CLAUDE_THEME_PREFS.logo },
+      },
+    });
+  }
 }

@@ -1,18 +1,24 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 export function SectionCard({
   title,
   subtitle,
+  action,
   children,
 }: {
   title: string;
   subtitle?: string;
+  action?: ComponentChildren;
   children: ComponentChildren;
 }) {
   return (
     <section class="sp-card">
       <div class="sp-card-head">
-        <h2 class="sp-card-title">{title}</h2>
+        <div class="sp-card-head-row">
+          <h2 class="sp-card-title">{title}</h2>
+          {action}
+        </div>
         {subtitle && <p class="sp-card-sub">{subtitle}</p>}
       </div>
       <div class="sp-card-body">{children}</div>
@@ -98,6 +104,7 @@ export function SliderRow({
   max,
   step = 4,
   unit = 'px',
+  debounceMs = 120,
   onChange,
 }: {
   label: string;
@@ -107,8 +114,41 @@ export function SliderRow({
   max: number;
   step?: number;
   unit?: string;
+  debounceMs?: number;
   onChange: (next: number) => void;
 }) {
+  const [draft, setDraft] = useState(value);
+  const timerRef = useRef<number | null>(null);
+  const latestOnChange = useRef(onChange);
+  latestOnChange.current = onChange;
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCommit = (nextVal: number, immediate = false) => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (immediate || debounceMs <= 0) {
+      latestOnChange.current(nextVal);
+      return;
+    }
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      latestOnChange.current(nextVal);
+    }, debounceMs);
+  };
+
   return (
     <div class="sp-field">
       <div class="sp-slider-head">
@@ -117,7 +157,7 @@ export function SliderRow({
           {hint && <div class="sp-row-hint">{hint}</div>}
         </div>
         <span class="sp-slider-val">
-          {value}
+          {draft}
           {unit}
         </span>
       </div>
@@ -127,8 +167,17 @@ export function SliderRow({
         min={min}
         max={max}
         step={step}
-        value={value}
-        onInput={(e) => onChange(Number((e.target as HTMLInputElement).value))}
+        value={draft}
+        onInput={(e) => {
+          const nextVal = Number((e.target as HTMLInputElement).value);
+          setDraft(nextVal);
+          scheduleCommit(nextVal, false);
+        }}
+        onChange={(e) => {
+          const nextVal = Number((e.target as HTMLInputElement).value);
+          setDraft(nextVal);
+          scheduleCommit(nextVal, true);
+        }}
       />
     </div>
   );

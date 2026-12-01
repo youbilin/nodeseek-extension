@@ -33,12 +33,17 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
   return btoa(binary);
 }
 
+const MAX_SINGLE_FILE_BYTES = 20 * 1024 * 1024;
+
 async function serializeFormData(fd: FormData): Promise<SerializedFormEntry[]> {
   const entries: SerializedFormEntry[] = [];
   for (const [name, value] of fd.entries()) {
     if (typeof value === 'string') {
       entries.push({ kind: 'text', name, value });
     } else {
+      if (value.size > MAX_SINGLE_FILE_BYTES) {
+        throw new Error('图片体积超过 20MB 限制，请压缩后再上传');
+      }
       const buf = await value.arrayBuffer();
       entries.push({
         kind: 'file',

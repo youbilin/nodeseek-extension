@@ -1,19 +1,23 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import {
   DEFAULT_CATEGORIES,
   getAllNavCategoryOptions,
 } from '@ns-shared/utils/categories';
 import type { UpstreamThemeMeta } from '../../shared/generated-catalog';
 import {
+  CLAUDE_PREFS_STORAGE_KEY,
   DEFAULT_CLAUDE_THEME_PREFS,
   DEFAULT_PER_THEME_LAYOUT,
   DEFAULT_PRIMARY_NAV_KEYS,
+  LOCAL_STORAGE_MIRROR_KEY,
   loadBridgedLocalStorage,
   loadClaudeThemePrefs,
   loadPerThemeLayout,
+  resetThemeSpecificSettings,
   saveBridgedLocalStorage,
   saveClaudeThemePrefs,
   savePerThemeLayout,
+  themeSettingsStorageKey,
   type BridgedLocalStorageMap,
   type ClaudeLogoMode,
   type ClaudeThemePrefs,
@@ -51,7 +55,7 @@ function NavChipsEditor({
       <div class="sp-slider-head">
         <div class="sp-row-text">
           <div class="sp-row-label">主导航栏版块（已选 {selectedKeys.length} 项）</div>
-          <div class="sp-row-hint">点击勾选或取消显示在主导航中的版块</div>
+          <div class="sp-row-hint">点击勾选或取消显示在主导航中的版块（实时生效）</div>
         </div>
         <button
           type="button"
@@ -85,61 +89,118 @@ export function ThemeDetailPanel({
   isActive,
   onBack,
   onActivateTheme,
-  onMarkDirty,
+  onNotify,
 }: {
   theme: UpstreamThemeMeta;
   isActive: boolean;
   onBack: () => void;
   onActivateTheme: (themeId: string) => void;
-  onMarkDirty: () => void;
+  onNotify: (msg: string) => void;
 }) {
   const [layout, setLayout] = useState<PerThemeLayoutSettings>(DEFAULT_PER_THEME_LAYOUT);
   const [bridged, setBridged] = useState<BridgedLocalStorageMap>({});
   const [claudePrefs, setClaudePrefs] = useState<ClaudeThemePrefs>(DEFAULT_CLAUDE_THEME_PREFS);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  // Debounced local draft for Claude Logo text fields
+  const [logoDraft, setLogoDraft] = useState(DEFAULT_CLAUDE_THEME_PREFS.logo);
+  const logoTimerRef = useRef<number | null>(null);
+
+  const loadAll = useCallback(async () => {
+    const [l, b, c] = await Promise.all([
+      loadPerThemeLayout(theme.storagePrefix),
+      loadBridgedLocalStorage(),
+      theme.id === 'claude-code'
+        ? loadClaudeThemePrefs()
+        : Promise.resolve(DEFAULT_CLAUDE_THEME_PREFS),
+    ]);
+    setLayout(l);
+    setBridged(b);
+    setClaudePrefs(c);
+    setLogoDraft(c.logo);
+  }, [theme.id, theme.storagePrefix]);
 
   useEffect(() => {
-    const loadAll = async () => {
-      const [l, b, c] = await Promise.all([
-        loadPerThemeLayout(theme.storagePrefix),
-        loadBridgedLocalStorage(),
-        theme.id === 'claude-code'
-          ? loadClaudeThemePrefs()
-          : Promise.resolve(DEFAULT_CLAUDE_THEME_PREFS),
-      ]);
-      setLayout(l);
-      setBridged(b);
-      setClaudePrefs(c);
-    };
+    setConfirmReset(false);
     void loadAll();
-  }, [theme.id, theme.storagePrefix]);
+
+    const themeKey = themeSettingsStorageKey(theme.storagePrefix);
+    const onStorageChange = (
+      changes: Record<string, chrome.storage.StorageChange>,
+      areaName: string
+    ) => {
+      if (areaName !== 'local') return;
+      if (
+        changes[themeKey] ||
+        changes[LOCAL_STORAGE_MIRROR_KEY] ||
+        (theme.id === 'claude-code' && changes[CLAUDE_PREFS_STORAGE_KEY])
+      ) {
+        void loadAll();
+      }
+    };
+    chrome.storage.onChanged.addListener(onStorageChange);
+    return () => {
+      chrome.storage.onChanged.removeListener(onStorageChange);
+      if (logoTimerRef.current !== null) {
+        window.clearTimeout(logoTimerRef.current);
+      }
+    };
+  }, [theme.id, theme.storagePrefix, loadAll]);
 
   const updateLayout = async (patch: Partial<PerThemeLayoutSettings>) => {
     const next = await savePerThemeLayout(theme.storagePrefix, patch);
     setLayout(next);
-    onMarkDirty();
   };
 
   const updateBridged = async (patch: Partial<BridgedLocalStorageMap>) => {
     const next = await saveBridgedLocalStorage(patch);
     setBridged(next);
-    onMarkDirty();
   };
 
   const updateClaude = async (patch: ClaudeThemePrefsPatch) => {
     const next = await saveClaudeThemePrefs(patch);
     setClaudePrefs(next);
-    onMarkDirty();
+    setLogoDraft(next.logo);
+  };
+
+  const scheduleLogoField = (patch: Partial<ClaudeThemePrefs['logo']>, immediate = false) => {
+    setLogoDraft((prev) => ({ ...prev, ...patch }));
+    if (logoTimerRef.current !== null) {
+      window.clearTimeout(logoTimerRef.current);
+      logoTimerRef.current = null;
+    }
+    if (immediate) {
+      void updateClaude({ logo: patch });
+      return;
+    }
+    logoTimerRef.current = window.setTimeout(() => {
+      logoTimerRef.current = null;
+      void updateClaude({ logo: patch });
+    }, 240);
+  };
+
+  const handleResetTheme = async () => {
+    await resetThemeSpecificSettings(theme.id, theme.storagePrefix);
+    await loadAll();
+    setConfirmReset(false);
+    onNotify(`已重置 ${theme.displayName} 专属设置`);
   };
 
   const boardRailCollapsed = bridged.ns_board_rail_collapsed_v2 === '1';
   const boardStreamW = Number(bridged.ns_board_stream_w_v2) || 404;
 
   const tgWallpaper: TgWallpaperMode =
-    bridged.ns_tg_wallpaper_v1 === 'solid' || bridged.ns_tg_wallpaper_v1 === 'minimal'
+    bridged.ns_tg_wallpaper_v1 === 'gradient' || bridged.ns_tg_wallpaper_v1 === 'solid'
       ? bridged.ns_tg_wallpaper_v1
       : 'pattern';
   const tgAlignMeRight = bridged.ns_tg_align_me_v1 !== '0';
   const tgListW = Number(bridged.ns_tg_list_w_v1) || 380;
+
+  const hasCustomSchema =
+    theme.id === 'apple-ui' ||
+    theme.id === 'modern-board' ||
+    theme.id === 'tg' ||
+    theme.id === 'claude-code';
 
   return (
     <div class="sp-stack">
@@ -175,7 +236,7 @@ export function ThemeDetailPanel({
 
       {theme.id === 'apple-ui' && (
         <>
-          <SectionCard title="顶栏与阅读抽屉" subtitle="仅对 NodeSeek Apple UI 生效">
+          <SectionCard title="顶栏与阅读抽屉" subtitle="仅对 NodeSeek Apple UI 生效（实时热同步）">
             <ToggleRow
               label="顶栏显示当前账号等级徽章"
               checked={layout.showTopBarLevel}
@@ -217,7 +278,7 @@ export function ThemeDetailPanel({
         <>
           <SectionCard
             title="分屏工作台布局"
-            subtitle="通过扩展 localStorage 双向桥接同步至 Modern Board"
+            subtitle="通过扩展 localStorage 双向实时桥接至 Modern Board"
           >
             <ToggleRow
               label="默认折叠左侧工作区导轨"
@@ -226,8 +287,8 @@ export function ThemeDetailPanel({
             />
             <SliderRow
               label="中间讨论流列表宽度"
-              value={Math.max(300, Math.min(560, boardStreamW))}
-              min={300}
+              value={Math.max(320, Math.min(560, boardStreamW))}
+              min={320}
               max={560}
               step={8}
               onChange={(v) => void updateBridged({ ns_board_stream_w_v2: String(v) })}
@@ -261,15 +322,15 @@ export function ThemeDetailPanel({
       {theme.id === 'tg' && (
         <SectionCard
           title="Telegram 聊天画布设置"
-          subtitle="通过扩展 localStorage 双向桥接同步至 NodeSeek TG"
+          subtitle="通过扩展 localStorage 双向实时桥接至 NodeSeek TG"
         >
           <SegmentedControl<TgWallpaperMode>
             label="聊天区背景壁纸"
             value={tgWallpaper}
             options={[
               { id: 'pattern', label: '经典涂鸦' },
+              { id: 'gradient', label: '柔光渐变' },
               { id: 'solid', label: '纯色柔和' },
-              { id: 'minimal', label: '极简留白' },
             ]}
             onChange={(v) => void updateBridged({ ns_tg_wallpaper_v1: v })}
           />
@@ -281,9 +342,9 @@ export function ThemeDetailPanel({
           />
           <SliderRow
             label="左侧聊天列表栏宽度"
-            value={Math.max(260, Math.min(520, tgListW))}
-            min={260}
-            max={520}
+            value={Math.max(300, Math.min(540, tgListW))}
+            min={300}
+            max={540}
             step={8}
             onChange={(v) => void updateBridged({ ns_tg_list_w_v1: String(v) })}
           />
@@ -292,15 +353,15 @@ export function ThemeDetailPanel({
 
       {theme.id === 'claude-code' && (
         <>
-          <SectionCard title="品牌 Logo 工坊" subtitle="自定义侧栏顶部图标与名称">
+          <SectionCard title="品牌 Logo 工坊" subtitle="自定义侧栏顶部图标与名称（实时生效）">
             <SegmentedControl<ClaudeLogoMode>
               label="图标风格"
-              value={claudePrefs.logo.mode}
+              value={logoDraft.mode}
               options={[
                 { id: 'claude-code', label: 'Code' },
                 { id: 'claude-spark', label: 'Spark' },
                 { id: 'terminal', label: '终端' },
-                { id: 'minimal-ns', label: 'NS' },
+                { id: 'minimal-ns', label: '原版' },
                 { id: 'custom-text', label: '文字' },
               ]}
               onChange={(mode) => void updateClaude({ logo: { mode } })}
@@ -311,12 +372,11 @@ export function ThemeDetailPanel({
                 <input
                   type="text"
                   maxLength={24}
-                  value={claudePrefs.logo.brandTitle}
+                  value={logoDraft.brandTitle}
                   onInput={(e) =>
-                    void updateClaude({
-                      logo: { brandTitle: (e.target as HTMLInputElement).value },
-                    })
+                    scheduleLogoField({ brandTitle: (e.target as HTMLInputElement).value })
                   }
+                  onBlur={() => scheduleLogoField({ brandTitle: logoDraft.brandTitle }, true)}
                 />
               </label>
               <label class="sp-input-group">
@@ -324,39 +384,38 @@ export function ThemeDetailPanel({
                 <input
                   type="text"
                   maxLength={12}
-                  value={claudePrefs.logo.brandBadge}
+                  value={logoDraft.brandBadge}
                   onInput={(e) =>
-                    void updateClaude({
-                      logo: { brandBadge: (e.target as HTMLInputElement).value },
-                    })
+                    scheduleLogoField({ brandBadge: (e.target as HTMLInputElement).value })
                   }
+                  onBlur={() => scheduleLogoField({ brandBadge: logoDraft.brandBadge }, true)}
                 />
               </label>
             </div>
-            {claudePrefs.logo.mode === 'custom-text' && (
+            {logoDraft.mode === 'custom-text' && (
               <div class="sp-inline-grid">
                 <label class="sp-input-group">
                   <span>自定义文字/符号</span>
                   <input
                     type="text"
                     maxLength={4}
-                    value={claudePrefs.logo.customText}
+                    value={logoDraft.customText}
                     onInput={(e) =>
-                      void updateClaude({
-                        logo: { customText: (e.target as HTMLInputElement).value },
-                      })
+                      scheduleLogoField({ customText: (e.target as HTMLInputElement).value })
                     }
+                    onBlur={() => scheduleLogoField({ customText: logoDraft.customText }, true)}
                   />
                 </label>
                 <label class="sp-input-group">
                   <span>徽标底色</span>
                   <input
                     type="color"
-                    value={claudePrefs.logo.customBg}
+                    value={logoDraft.customBg}
                     onInput={(e) =>
-                      void updateClaude({
-                        logo: { customBg: (e.target as HTMLInputElement).value },
-                      })
+                      scheduleLogoField({ customBg: (e.target as HTMLInputElement).value })
+                    }
+                    onChange={(e) =>
+                      scheduleLogoField({ customBg: (e.target as HTMLInputElement).value }, true)
                     }
                   />
                 </label>
@@ -368,17 +427,16 @@ export function ThemeDetailPanel({
                 <input
                   type="url"
                   placeholder="https://..."
-                  value={claudePrefs.logo.customUrl}
+                  value={logoDraft.customUrl}
                   onInput={(e) =>
-                    void updateClaude({
-                      logo: { customUrl: (e.target as HTMLInputElement).value },
-                    })
+                    scheduleLogoField({ customUrl: (e.target as HTMLInputElement).value })
                   }
+                  onBlur={() => scheduleLogoField({ customUrl: logoDraft.customUrl }, true)}
                 />
-                {claudePrefs.logo.customUrl.trim() && (
+                {logoDraft.customUrl.trim() && (
                   <button
                     type="button"
-                    class={`sp-chip ${claudePrefs.logo.mode === 'custom-url' ? 'is-active' : ''}`}
+                    class={`sp-chip ${logoDraft.mode === 'custom-url' ? 'is-active' : ''}`}
                     onClick={() => void updateClaude({ logo: { mode: 'custom-url' } })}
                   >
                     启用图链
@@ -415,9 +473,14 @@ export function ThemeDetailPanel({
               onChange={(v) => void updateClaude({ artifactCollapseDefault: v })}
             />
             <ToggleRow
-              label="默认收起左侧 Sessions 侧栏"
+              label="默认收起左侧整个侧栏"
               checked={claudePrefs.sidebarCollapsed}
               onChange={(v) => void updateClaude({ sidebarCollapsed: v })}
+            />
+            <ToggleRow
+              label="折叠左侧「最近浏览」帖子列表"
+              checked={claudePrefs.sessionsCollapsed}
+              onChange={(v) => void updateClaude({ sessionsCollapsed: v })}
             />
             <SliderRow
               label="左侧 Sessions 宽度"
@@ -439,21 +502,52 @@ export function ThemeDetailPanel({
         </>
       )}
 
-      {theme.id !== 'apple-ui' &&
-        theme.id !== 'modern-board' &&
-        theme.id !== 'tg' &&
-        theme.id !== 'claude-code' && (
-          <SectionCard
-            title="自动兼容模式"
-            subtitle="该主题由上游自动发现，尚未登记单独专属 Schema"
-          >
-            <p class="sp-muted-copy">
-              所有「共同设置」（过滤词、屏蔽用户、图床配置、自动签到、阅读习惯与表情包）均已自动继承到
-              <strong> {theme.displayName}</strong>。如需配置其专属选项，可在 NodeSeek
-              页面内打开该主题原生设置弹窗。
-            </p>
-          </SectionCard>
-        )}
+      {!hasCustomSchema && (
+        <SectionCard
+          title="自动兼容模式"
+          subtitle="该主题由上游自动发现，尚未登记单独专属 Schema"
+        >
+          <p class="sp-muted-copy">
+            所有「共同设置」（过滤词、屏蔽用户、图床配置、自动签到、阅读习惯与表情包）均已自动继承到
+            <strong> {theme.displayName}</strong>。如需配置其专属选项，可在 NodeSeek
+            页面内打开该主题原生设置弹窗。
+          </p>
+        </SectionCard>
+      )}
+
+      {hasCustomSchema && (
+        <SectionCard title="重置本主题专属设置" subtitle="仅恢复此主题的布局/外观专属项，不影响共同设置">
+          {!confirmReset ? (
+            <button
+              type="button"
+              class="sp-btn-danger-outline"
+              onClick={() => setConfirmReset(true)}
+            >
+              重置 {theme.displayName} 专属设置
+            </button>
+          ) : (
+            <div class="sp-confirm-row">
+              <span class="sp-muted-copy">确认恢复该主题的默认布局与专属偏好？</span>
+              <div class="sp-banner-actions">
+                <button
+                  type="button"
+                  class="sp-btn-danger"
+                  onClick={() => void handleResetTheme()}
+                >
+                  确认重置
+                </button>
+                <button
+                  type="button"
+                  class="sp-btn-ghost"
+                  onClick={() => setConfirmReset(false)}
+                >
+                  取消
+                </button>
+              </div>
+            </div>
+          )}
+        </SectionCard>
+      )}
     </div>
   );
 }

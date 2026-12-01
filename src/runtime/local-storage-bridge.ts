@@ -23,13 +23,16 @@ import {
 
 const BRIDGED_KEY_SET = new Set<string>(BRIDGED_LS_KEYS);
 let applyingRemote = false;
+const pendingLocalWrites = new Map<BridgedLsKey, string>();
+let flushLocalTimer: number | null = null;
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
-function applyMirrorToLocalStorage(mirror: BridgedLocalStorageMap): void {
+function applyMirrorToLocalStorage(mirror: BridgedLocalStorageMap): boolean {
   applyingRemote = true;
+  let changed = false;
   try {
     for (const key of BRIDGED_LS_KEYS) {
       const val = mirror[key];
@@ -37,6 +40,7 @@ function applyMirrorToLocalStorage(mirror: BridgedLocalStorageMap): void {
         try {
           if (localStorage.getItem(key) !== val) {
             localStorage.setItem(key, val);
+            changed = true;
           }
         } catch {
           // ignore quota errors
@@ -46,23 +50,53 @@ function applyMirrorToLocalStorage(mirror: BridgedLocalStorageMap): void {
   } finally {
     applyingRemote = false;
   }
+  if (changed) {
+    try {
+      window.dispatchEvent(new CustomEvent('ns-ext:ls-mirror-sync', { detail: mirror }));
+    } catch {
+      // ignore
+    }
+  }
+  return changed;
 }
 
-function pushLocalKeyToChrome(key: BridgedLsKey, value: string): void {
+function flushPendingLocalKeysToChrome(): void {
+  if (pendingLocalWrites.size === 0) return;
+  const batch = Array.from(pendingLocalWrites.entries());
+  pendingLocalWrites.clear();
   try {
     chrome.storage.local.get(LOCAL_STORAGE_MIRROR_KEY, (res) => {
       if (chrome.runtime.lastError) return;
       const prev = isRecord(res?.[LOCAL_STORAGE_MIRROR_KEY])
         ? (res[LOCAL_STORAGE_MIRROR_KEY] as BridgedLocalStorageMap)
         : {};
-      if (prev[key] === value) return;
+      const next: BridgedLocalStorageMap = { ...prev };
+      let changed = false;
+      for (const [k, v] of batch) {
+        if ((next as Record<string, string | undefined>)[k] !== v) {
+          (next as Record<string, string>)[k] = v;
+          changed = true;
+        }
+      }
+      if (!changed) return;
       void chrome.storage.local.set({
-        [LOCAL_STORAGE_MIRROR_KEY]: { ...prev, [key]: value },
+        [LOCAL_STORAGE_MIRROR_KEY]: next,
       });
     });
   } catch {
     // ignore outside extension context
   }
+}
+
+function pushLocalKeyToChrome(key: BridgedLsKey, value: string): void {
+  pendingLocalWrites.set(key, value);
+  if (flushLocalTimer !== null) {
+    window.clearTimeout(flushLocalTimer);
+  }
+  flushLocalTimer = window.setTimeout(() => {
+    flushLocalTimer = null;
+    flushPendingLocalKeysToChrome();
+  }, 120);
 }
 
 export function installLocalStorageBridge(): void {

@@ -1,7 +1,7 @@
-import { useState } from 'preact/hooks';
-import { THEME_OFFICIAL_STICKER_GROUPS } from '@ns-shared/services/sticker-catalog';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { KeywordFilterRule } from '@ns-shared/types/nodeseek';
 import type { SharedProfile } from '../../shared/preferences-store';
+import type { NodeImageFetchKeyResponse } from '../../shared/protocol';
 import {
   SectionCard,
   SegmentedControl,
@@ -12,19 +12,77 @@ import {
 export function SharedPrefsTab({
   profile,
   onUpdateProfile,
+  onResetProfile,
+  onNotify,
 }: {
   profile: SharedProfile;
   onUpdateProfile: (patch: Partial<SharedProfile>) => void;
+  onResetProfile: () => void;
+  onNotify: (msg: string, kind?: 'info' | 'success' | 'warn') => void;
 }) {
   const [kwInput, setKwInput] = useState('');
   const [kwTarget, setKwTarget] = useState<KeywordFilterRule['target']>('both');
   const [kwRegex, setKwRegex] = useState(false);
+  const [kwError, setKwError] = useState('');
   const [blockUserInput, setBlockUserInput] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
+  const [apiKeyDraft, setApiKeyDraft] = useState(profile.nodeImageApiKey);
+  const [fetchingKey, setFetchingKey] = useState(false);
+  const [nodeImageStatus, setNodeImageStatus] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const keyDebounceRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setApiKeyDraft(profile.nodeImageApiKey);
+  }, [profile.nodeImageApiKey]);
+
+  useEffect(() => {
+    return () => {
+      if (keyDebounceRef.current !== null) {
+        window.clearTimeout(keyDebounceRef.current);
+      }
+    };
+  }, []);
+
+  const commitApiKey = (val: string, immediate = false) => {
+    if (keyDebounceRef.current !== null) {
+      window.clearTimeout(keyDebounceRef.current);
+      keyDebounceRef.current = null;
+    }
+    if (immediate) {
+      if (val !== profile.nodeImageApiKey) {
+        onUpdateProfile({ nodeImageApiKey: val });
+      }
+      return;
+    }
+    keyDebounceRef.current = window.setTimeout(() => {
+      keyDebounceRef.current = null;
+      onUpdateProfile({ nodeImageApiKey: val });
+    }, 300);
+  };
+
+  const validateRegex = (pattern: string, isRegex: boolean): string => {
+    if (!isRegex || !pattern.trim()) return '';
+    try {
+      new RegExp(pattern.trim(), 'i');
+      return '';
+    } catch (err) {
+      return `正则语法错误：${err instanceof Error ? err.message : '无效表达式'}`;
+    }
+  };
 
   const addKeywordRule = () => {
     const pattern = kwInput.trim();
     if (!pattern) return;
+    const err = validateRegex(pattern, kwRegex);
+    if (err) {
+      setKwError(err);
+      return;
+    }
+    setKwError('');
     const rule: KeywordFilterRule = {
       id: `kw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       pattern,
@@ -34,6 +92,7 @@ export function SharedPrefsTab({
     };
     onUpdateProfile({ keywordFilters: [...profile.keywordFilters, rule] });
     setKwInput('');
+    onNotify('过滤规则已添加并实时生效', 'success');
   };
 
   const toggleKeywordRule = (id: string) => {
@@ -59,6 +118,7 @@ export function SharedPrefsTab({
     }
     onUpdateProfile({ blockedUsersLocal: [...profile.blockedUsersLocal, name] });
     setBlockUserInput('');
+    onNotify(`已本地屏蔽用户 ${name}`, 'success');
   };
 
   const removeBlockedUser = (name: string) => {
@@ -67,19 +127,44 @@ export function SharedPrefsTab({
     });
   };
 
-  const toggleStickerPack = (groupId: string) => {
-    const exists = profile.enabledThemeStickerGroups.includes(groupId);
-    const next = exists
-      ? profile.enabledThemeStickerGroups.filter((id) => id !== groupId)
-      : [...profile.enabledThemeStickerGroups, groupId];
-    onUpdateProfile({ enabledThemeStickerGroups: next });
+  const handleFetchNodeImageKey = async () => {
+    if (fetchingKey) return;
+    setFetchingKey(true);
+    setNodeImageStatus(null);
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: 'NS_EXT_NODEIMAGE_FETCH_KEY',
+      })) as NodeImageFetchKeyResponse | undefined;
+      if (!res) {
+        setNodeImageStatus({ tone: 'err', text: '扩展后台无响应，请重试' });
+        return;
+      }
+      if (res.ok && res.apiKey) {
+        setApiKeyDraft(res.apiKey);
+        onUpdateProfile({ nodeImageApiKey: res.apiKey });
+        setNodeImageStatus({
+          tone: 'ok',
+          text: `${res.message}（尾号 …${res.apiKey.slice(-6)}），已同步至全部页面`,
+        });
+        onNotify('NodeImage API Key 获取成功', 'success');
+      } else {
+        setNodeImageStatus({ tone: 'err', text: res.message });
+      }
+    } catch (err) {
+      setNodeImageStatus({
+        tone: 'err',
+        text: `获取失败：${err instanceof Error ? err.message : String(err)}`,
+      });
+    } finally {
+      setFetchingKey(false);
+    }
   };
 
   return (
     <div class="sp-stack">
       <SectionCard
         title="内容净化与过滤"
-        subtitle="配置一次，对全部已集成主题统一生效"
+        subtitle="配置一次，0ms 实时热同步至全部主题与已打开的 NodeSeek 页面"
       >
         <ToggleRow
           label="屏蔽原站横幅与推广广告位"
@@ -112,15 +197,25 @@ export function SharedPrefsTab({
             type="text"
             placeholder="输入屏蔽词或正则..."
             value={kwInput}
-            onInput={(e) => setKwInput((e.target as HTMLInputElement).value)}
+            onInput={(e) => {
+              const val = (e.target as HTMLInputElement).value;
+              setKwInput(val);
+              setKwError(validateRegex(val, kwRegex));
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') addKeywordRule();
             }}
           />
-          <button type="button" class="sp-btn-primary-sm" onClick={addKeywordRule}>
+          <button
+            type="button"
+            class="sp-btn-primary-sm"
+            disabled={Boolean(kwError)}
+            onClick={addKeywordRule}
+          >
             添加
           </button>
         </div>
+        {kwError && <div class="sp-inline-error">{kwError}</div>}
         <div class="sp-inline-controls">
           <select
             class="sp-select"
@@ -137,7 +232,11 @@ export function SharedPrefsTab({
             <input
               type="checkbox"
               checked={kwRegex}
-              onChange={(e) => setKwRegex((e.target as HTMLInputElement).checked)}
+              onChange={(e) => {
+                const checked = (e.target as HTMLInputElement).checked;
+                setKwRegex(checked);
+                setKwError(validateRegex(kwInput, checked));
+              }}
             />
             <span>正则模式</span>
           </label>
@@ -226,18 +325,30 @@ export function SharedPrefsTab({
 
       <SectionCard
         title="NodeImage 图床上传"
-        subtitle="通过扩展白名单代理实现粘贴截图秒传"
+        subtitle="通过 DNR 规则与白名单代理支持粘贴截图秒传（需已登录 nodeimage.com 或填入 Key）"
+        action={
+          <button
+            type="button"
+            class="sp-link-sm"
+            onClick={() => void chrome.tabs.create({ url: 'https://www.nodeimage.com/' })}
+          >
+            打开 NodeImage ↗
+          </button>
+        }
       >
         <label class="sp-input-group">
-          <span>API Key（留空且开启自动获取时将自动读取登录态）</span>
+          <span>API Key（留空且开启自动获取时将自动读取浏览器登录态）</span>
           <div class="sp-input-row">
             <input
               type={showApiKey ? 'text' : 'password'}
               placeholder="自动获取或手动填入 API Key"
-              value={profile.nodeImageApiKey}
-              onInput={(e) =>
-                onUpdateProfile({ nodeImageApiKey: (e.target as HTMLInputElement).value })
-              }
+              value={apiKeyDraft}
+              onInput={(e) => {
+                const val = (e.target as HTMLInputElement).value;
+                setApiKeyDraft(val);
+                commitApiKey(val, false);
+              }}
+              onBlur={() => commitApiKey(apiKeyDraft.trim(), true)}
             />
             <button
               type="button"
@@ -248,6 +359,27 @@ export function SharedPrefsTab({
             </button>
           </div>
         </label>
+        <div class="sp-btn-row">
+          <button
+            type="button"
+            class="sp-btn-secondary"
+            disabled={fetchingKey}
+            onClick={() => void handleFetchNodeImageKey()}
+          >
+            {fetchingKey ? '正在连接 NodeImage…' : '一键自动获取 / 验证 Key'}
+          </button>
+        </div>
+        {nodeImageStatus && (
+          <div
+            class={
+              nodeImageStatus.tone === 'ok'
+                ? 'sp-inline-success'
+                : 'sp-inline-error'
+            }
+          >
+            {nodeImageStatus.text}
+          </div>
+        )}
         <ToggleRow
           label="自动从 nodeimage.com 获取 / 刷新 API Key"
           checked={profile.nodeImageAutoFetchKey}
@@ -319,19 +451,39 @@ export function SharedPrefsTab({
         />
       </SectionCard>
 
-      <SectionCard
-        title="主题官方表情包（本地 0ms 加速）"
-        subtitle="选择器预览加载自本地扩展包，发帖自动输出公网链接"
-      >
-        {THEME_OFFICIAL_STICKER_GROUPS.map((g) => (
-          <ToggleRow
-            key={g.id}
-            label={g.name}
-            hint={g.description}
-            checked={profile.enabledThemeStickerGroups.includes(g.id)}
-            onChange={() => toggleStickerPack(g.id)}
-          />
-        ))}
+      <SectionCard title="重置共同设置" subtitle="将过滤、图床、签到与阅读习惯恢复为默认配置">
+        {!confirmReset ? (
+          <button
+            type="button"
+            class="sp-btn-danger-outline"
+            onClick={() => setConfirmReset(true)}
+          >
+            恢复共同设置默认
+          </button>
+        ) : (
+          <div class="sp-confirm-row">
+            <span class="sp-muted-copy">确认清空当前共同设置并恢复默认？</span>
+            <div class="sp-banner-actions">
+              <button
+                type="button"
+                class="sp-btn-danger"
+                onClick={() => {
+                  setConfirmReset(false);
+                  onResetProfile();
+                }}
+              >
+                确认重置
+              </button>
+              <button
+                type="button"
+                class="sp-btn-ghost"
+                onClick={() => setConfirmReset(false)}
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
       </SectionCard>
     </div>
   );

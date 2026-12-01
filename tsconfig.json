@@ -20,7 +20,9 @@
     "paths": {
       "@ext/*": ["./src/*"],
       "@ns-shared/*": ["../nodeseek-ui/shared/*"],
-      "@ns-upstream/*": ["../nodeseek-ui/*"]
+      "@ns-upstream/*": ["../nodeseek-ui/*"],
+      "preact": ["./node_modules/preact"],
+      "preact/*": ["./node_modules/preact/*"]
     }
   },
   "include": [

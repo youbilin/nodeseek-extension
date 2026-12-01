@@ -13,9 +13,10 @@
 import type {
   CheckDirtyComposerResponse,
   ExtTabMessage,
+  PingTabResponse,
 } from '../shared/protocol';
 import { installGmMenuShim } from './gm-menu-shim';
-import { installGmStorageShim } from './gm-storage-shim';
+import { applyLiveColorModeToMirror, installGmStorageShim } from './gm-storage-shim';
 import { installGmXhrShim } from './gm-xhr-shim';
 import { installLocalStorageBridge } from './local-storage-bridge';
 import { EXT_COLOR_MODE_EVENT } from './useThemeMode-bridge';
@@ -68,7 +69,18 @@ function registerTabMessageBridge(): void {
           return;
         }
 
+        if (message.type === 'NS_EXT_PING') {
+          const resp: PingTabResponse = {
+            ok: true,
+            themeId: typeof __NS_THEME_ID__ === 'string' ? __NS_THEME_ID__ : 'unknown',
+          };
+          sendResponse(resp);
+          return;
+        }
+
         if (message.type === 'NS_EXT_APPLY_COLOR_MODE') {
+          // Update synchronous mirror + notify all 4 themes (both `useThemeMode` and `App.tsx`)
+          applyLiveColorModeToMirror(message.payload.mode);
           window.dispatchEvent(
             new CustomEvent(EXT_COLOR_MODE_EVENT, {
               detail: { mode: message.payload.mode },

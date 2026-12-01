@@ -17,16 +17,20 @@ async function updateBadgeCount(count: number): Promise<void> {
     return;
   }
   const text = count > 99 ? '99+' : String(count);
-  await chrome.action.setBadgeBackgroundColor({ color: '#0071E3' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#2563EB' });
+  await chrome.action.setBadgeTextColor?.({ color: '#FFFFFF' }).catch(() => {});
   await chrome.action.setBadgeText({ text });
 }
 
 export async function pollUnreadBadgeNow(): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
   try {
     const res = await fetch(UNREAD_API_URL, {
       method: 'GET',
       credentials: 'include',
       headers: { Accept: 'application/json' },
+      signal: controller.signal,
     });
     if (!res.ok) {
       await updateBadgeCount(0);
@@ -39,7 +43,9 @@ export async function pollUnreadBadgeNow(): Promise<void> {
     const total = Number(json?.unreadCount?.all ?? 0);
     await updateBadgeCount(Number.isFinite(total) ? total : 0);
   } catch {
-    // Silent failure when offline or unauthenticated
+    // Silent failure when offline, timed out, or unauthenticated
+  } finally {
+    clearTimeout(timer);
   }
 }
 
