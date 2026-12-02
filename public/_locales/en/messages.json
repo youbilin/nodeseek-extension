@@ -1,0 +1,26 @@
+{
+  "extName": {
+    "message": "NodeSeek Theme Suite",
+    "description": "Extension name"
+  },
+  "extShortName": {
+    "message": "NodeSeek UI",
+    "description": "Extension short name"
+  },
+  "extDescription": {
+    "message": "All-in-one theme switcher & productivity suite for NodeSeek — Zero-FOUC themes, keyword highlights & alerts, floor block, DM pinning, user notes, and VPS value calculator.",
+    "description": "Extension description"
+  },
+  "actionTitle": {
+    "message": "Open NodeSeek Theme Studio Side Panel",
+    "description": "Toolbar button tooltip"
+  },
+  "cmdToggleColorMode": {
+    "message": "Toggle light/dark mode on NodeSeek tabs",
+    "description": "Shortcut description for toggling light/dark mode"
+  },
+  "cmdToggleMasterSwitch": {
+    "message": "Toggle between active theme and native NodeSeek",
+    "description": "Shortcut description for master switch"
+  }
+}

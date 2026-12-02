@@ -125,6 +125,64 @@ export interface SyncRuntimeStateRequestMessage {
   type: 'NS_EXT_SYNC_RUNTIME_STATE';
 }
 
+export interface CloudSyncPushRequestMessage {
+  type: 'NS_EXT_CLOUD_SYNC_PUSH';
+}
+
+export interface CloudSyncPullRequestMessage {
+  type: 'NS_EXT_CLOUD_SYNC_PULL';
+  payload?: {
+    mode?: 'merge' | 'overwrite';
+  };
+}
+
+export interface CloudSyncActionResponse {
+  ok: boolean;
+  message: string;
+  updatedAt?: number;
+  bytesUsed?: number;
+}
+
+export interface WebDavActionRequestMessage {
+  type: 'NS_EXT_WEBDAV_ACTION';
+  payload: {
+    action: 'test' | 'upload' | 'download';
+    mode?: 'merge' | 'overwrite';
+  };
+}
+
+export interface WebDavActionResponse {
+  ok: boolean;
+  message: string;
+  importedKeys?: number;
+}
+
+export interface RadarPollNowRequestMessage {
+  type: 'NS_EXT_RADAR_POLL_NOW';
+}
+
+export interface RadarPollNowResponse {
+  ok: boolean;
+  checkedCount: number;
+  newHitCount: number;
+  message: string;
+}
+
+export interface FetchExchangeRatesRequestMessage {
+  type: 'NS_EXT_FETCH_EXCHANGE_RATES';
+}
+
+export interface RestorePureNativeRequestMessage {
+  type: 'NS_EXT_RESTORE_PURE_NATIVE';
+}
+
+export interface FetchExchangeRatesResponse {
+  ok: boolean;
+  rates?: Record<string, number>;
+  fetchedAt?: number;
+  message: string;
+}
+
 export interface CheckDirtyComposerMessage {
   type: 'NS_EXT_CHECK_DIRTY_COMPOSER';
 }
@@ -138,6 +196,13 @@ export interface ApplyColorModeMessage {
   type: 'NS_EXT_APPLY_COLOR_MODE';
   payload: {
     mode: ExtColorMode;
+  };
+}
+
+export interface ShowToastTabMessage {
+  type: 'NS_EXT_SHOW_TOAST';
+  payload: {
+    text: string;
   };
 }
 
@@ -168,9 +233,16 @@ export type ExtRuntimeMessage =
   | ReloadAllTabsRequestMessage
   | GetTabStatusRequestMessage
   | OpenOrFocusNodeSeekRequestMessage
-  | SyncRuntimeStateRequestMessage;
+  | SyncRuntimeStateRequestMessage
+  | CloudSyncPushRequestMessage
+  | CloudSyncPullRequestMessage
+  | WebDavActionRequestMessage
+  | RadarPollNowRequestMessage
+  | FetchExchangeRatesRequestMessage
+  | RestorePureNativeRequestMessage;
 
 export type ExtTabMessage =
   | CheckDirtyComposerMessage
   | ApplyColorModeMessage
+  | ShowToastTabMessage
   | PingTabMessage;

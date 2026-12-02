@@ -24,6 +24,10 @@ export interface ExtSettings {
   badgePollingEnabled: boolean;
   /** Unread badge poll interval in minutes (minimum 3 min to respect site rate limits). */
   badgePollMinutes: number;
+  /** Keep lightweight extension enhancements (highlights, user notes, floor block, DM pin) active when theme master switch is OFF. */
+  nativeEnhancementsEnabled: boolean;
+  /** Optional automatic cross-device sync via chrome.storage.sync for lightweight preferences. */
+  cloudSyncEnabled: boolean;
 }
 
 export const DEFAULT_EXT_SETTINGS: ExtSettings = {
@@ -33,6 +37,8 @@ export const DEFAULT_EXT_SETTINGS: ExtSettings = {
   syncSharedData: true,
   badgePollingEnabled: false,
   badgePollMinutes: 5,
+  nativeEnhancementsEnabled: true,
+  cloudSyncEnabled: false,
 };
 
 function isValidThemeId(id: unknown): id is string {
@@ -67,6 +73,11 @@ export function normalizeExtSettings(raw: unknown): ExtSettings {
         : DEFAULT_EXT_SETTINGS.syncSharedData,
     badgePollingEnabled: Boolean(input.badgePollingEnabled),
     badgePollMinutes,
+    nativeEnhancementsEnabled:
+      typeof input.nativeEnhancementsEnabled === 'boolean'
+        ? input.nativeEnhancementsEnabled
+        : DEFAULT_EXT_SETTINGS.nativeEnhancementsEnabled,
+    cloudSyncEnabled: Boolean(input.cloudSyncEnabled),
   };
 }
 

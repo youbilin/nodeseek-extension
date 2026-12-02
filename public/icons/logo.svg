@@ -1,113 +1,82 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" fill="none">
   <defs>
-    <!-- Deep obsidian-sapphire architectural tile gradient -->
-    <linearGradient id="bg-base" x1="12" y1="8" x2="116" y2="122" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#172547" />
-      <stop offset="46%" stop-color="#0E1529" />
-      <stop offset="100%" stop-color="#090D18" />
+    <!-- Pure ceramic white tile surface -->
+    <linearGradient id="w-bg" x1="64" y1="4" x2="64" y2="124" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#F8FAFC" />
     </linearGradient>
 
-    <!-- Cool sapphire upper-left ambient glow (Apple / TG / Board) -->
-    <radialGradient id="glow-blue" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(26 22) rotate(42) scale(88 80)">
-      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.5" />
-      <stop offset="52%" stop-color="#2563EB" stop-opacity="0.14" />
-      <stop offset="100%" stop-color="#2563EB" stop-opacity="0" />
-    </radialGradient>
+    <!-- Back card 1: Warm amber-coral (Claude Code / Highlight accent) -->
+    <linearGradient id="card-coral" x1="28" y1="22" x2="104" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB923C" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
 
-    <!-- Warm terracotta lower-right ambient glow (Claude Code accent) -->
-    <radialGradient id="glow-coral" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(106 106) rotate(220) scale(74 70)">
-      <stop offset="0%" stop-color="#E58868" stop-opacity="0.34" />
-      <stop offset="58%" stop-color="#D97757" stop-opacity="0.09" />
-      <stop offset="100%" stop-color="#D97757" stop-opacity="0" />
-    </radialGradient>
+    <!-- Back card 2: Vibrant sky-azure (Telegram / Modern Board accent) -->
+    <linearGradient id="card-sky" x1="22" y1="26" x2="98" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#0284C7" />
+    </linearGradient>
 
-    <!-- Soft studio top-down glass sheen (no hard ellipse seam) -->
-    <linearGradient id="top-sheen" x1="64" y1="6" x2="64" y2="54" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14" />
+    <!-- Front hero block: Sculpted deep cobalt-sapphire (Apple Studio depth) -->
+    <linearGradient id="card-hero" x1="24" y1="22" x2="98" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB" />
+      <stop offset="52%" stop-color="#1D4ED8" />
+      <stop offset="100%" stop-color="#1E3A8A" />
+    </linearGradient>
+
+    <!-- Subtle top glass highlight on hero block -->
+    <linearGradient id="hero-sheen" x1="60" y1="26" x2="60" y2="68" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
       <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
     </linearGradient>
 
-    <!-- Crisp inner specular border -->
-    <linearGradient id="rim-stroke" x1="64" y1="6" x2="64" y2="122" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.36" />
-      <stop offset="36%" stop-color="#93C5FD" stop-opacity="0.13" />
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
-    </linearGradient>
-
-    <!-- Sculpted metallic pearl pillars -->
-    <linearGradient id="pillar-left" x1="38" y1="32" x2="38" y2="96" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#D7E5FF" />
-      <stop offset="100%" stop-color="#87A1D3" />
-    </linearGradient>
-
-    <linearGradient id="pillar-right" x1="89" y1="40" x2="89" y2="96" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#C9D9F7" />
-      <stop offset="100%" stop-color="#7691C4" />
-    </linearGradient>
-
-    <!-- Luminous folded diagonal ribbon -->
-    <linearGradient id="ribbon-diag" x1="31" y1="32" x2="97" y2="96" gradientUnits="userSpaceOnUse">
+    <!-- Solid sculpted monogram fill -->
+    <linearGradient id="mono-fill" x1="40" y1="42" x2="80" y2="88" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFFFFF" />
-      <stop offset="54%" stop-color="#F2F7FF" />
-      <stop offset="100%" stop-color="#D9E7FF" />
+      <stop offset="100%" stop-color="#E0EFFF" />
     </linearGradient>
 
-    <!-- Warm terracotta-gold studio spark -->
-    <linearGradient id="spark-grad" x1="82" y1="16" x2="102" y2="38" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFC2A1" />
-      <stop offset="50%" stop-color="#EA825E" />
-      <stop offset="100%" stop-color="#D2613D" />
-    </linearGradient>
-
-    <!-- Soft drop shadow for ribbon elevation -->
-    <filter id="ribbon-shadow" x="18" y="20" width="92" height="92" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="3.5" stdDeviation="4.2" flood-color="#040712" flood-opacity="0.58" />
+    <!-- Soft realistic ambient shadows for layered cards on pure white -->
+    <filter id="shadow-card-back" x="8" y="8" width="112" height="114" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#0F172A" flood-opacity="0.14" />
     </filter>
 
-    <!-- Subtle glow on theme spark -->
-    <filter id="spark-glow" x="68" y="6" width="46" height="46" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy="0" stdDeviation="3.4" flood-color="#EA825E" flood-opacity="0.72" />
+    <filter id="shadow-card-hero" x="6" y="12" width="110" height="112" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#1E3A8A" flood-opacity="0.30" />
     </filter>
 
-    <clipPath id="tile-clip">
-      <rect x="6" y="6" width="116" height="116" rx="28" />
-    </clipPath>
+    <filter id="shadow-mono" x="28" y="34" width="66" height="66" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2.5" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.28" />
+    </filter>
   </defs>
 
-  <!-- Base Squircle Tile -->
-  <g clip-path="url(#tile-clip)">
-    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#bg-base)" />
-    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#glow-blue)" />
-    <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#glow-coral)" />
-    <rect x="6" y="6" width="116" height="48" fill="url(#top-sheen)" />
+  <!-- Pure White Full-Bleed Squircle Tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#w-bg)" />
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" stroke="#E2E8F0" stroke-width="1.5" />
 
-    <!-- Subtle architectural micro-grid -->
-    <path d="M6 44H122M6 84H122M44 6V122M84 6V122" stroke="#FFFFFF" stroke-opacity="0.028" stroke-width="1" />
+  <!-- Layered Theme Deck Card 3 (Coral - back right fan) -->
+  <g filter="url(#shadow-card-back)" transform="rotate(14 68 64)">
+    <rect x="34" y="25" width="64" height="72" rx="18" fill="url(#card-coral)" />
   </g>
 
-  <!-- Crisp inner specular border -->
-  <rect x="6.75" y="6.75" width="114.5" height="114.5" rx="27.25" stroke="url(#rim-stroke)" stroke-width="1.5" />
-
-  <!-- Architectural Layered 'N' Monogram (flush corners with zero seam) -->
-  <!-- Left vertical pillar -->
-  <rect x="31" y="32" width="15.5" height="64" rx="5.5" fill="url(#pillar-left)" />
-
-  <!-- Right vertical pillar -->
-  <rect x="81.5" y="42" width="15.5" height="54" rx="5.5" fill="url(#pillar-right)" />
-
-  <!-- Elevated folded diagonal ribbon flush with outer corners -->
-  <g filter="url(#ribbon-shadow)">
-    <path
-      d="M31 37.5C31 34.4624 33.4624 32 36.5 32H44.6C47.0 32 49.25 33.14 50.68 35.06L95.92 86.78C96.62 87.58 97 88.62 97 89.68V90.5C97 93.5376 94.5376 96 91.5 96H83.4C81.0 96 78.75 94.86 77.32 92.94L32.08 41.22C31.38 40.42 31 39.38 31 38.32V37.5Z"
-      fill="url(#ribbon-diag)"
-    />
+  <!-- Layered Theme Deck Card 2 (Sky Azure - mid right fan) -->
+  <g filter="url(#shadow-card-back)" transform="rotate(6 64 64)">
+    <rect x="30" y="27" width="66" height="72" rx="18" fill="url(#card-sky)" />
   </g>
 
-  <!-- Luminous Terracotta 4-Point Studio Spark (aligned cleanly above right pillar) -->
-  <g filter="url(#spark-glow)">
-    <path
-      d="M89.25 18C89.8 24.1 92.4 26.7 98.5 27.25C92.4 27.8 89.8 30.4 89.25 36.5C88.7 30.4 86.1 27.8 80 27.25C86.1 26.7 88.7 24.1 89.25 18Z"
-      fill="url(#spark-grad)"
-    />
+  <!-- Layered Theme Deck Card 1 (Hero Sapphire Sculpted Block) -->
+  <g filter="url(#shadow-card-hero)" transform="rotate(-4 58 66)">
+    <rect x="24" y="28" width="70" height="74" rx="19" fill="url(#card-hero)" />
+    <rect x="24" y="28" width="70" height="38" rx="19" fill="url(#hero-sheen)" />
+    <rect x="24.75" y="28.75" width="68.5" height="72.5" rx="18.25" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1.5" />
+
+    <!-- Bold Sculpted Solid 'N' Emblem (High-legibility geometric solid, never thin strokes) -->
+    <g filter="url(#shadow-mono)">
+      <path
+        d="M41.5 47.5C41.5 45.0147 43.5147 43 46 43H51.4C53.25 43 54.98 43.92 56.02 45.45L68.5 63.8V47.5C68.5 45.0147 70.5147 43 73 43H74.5C76.9853 43 79 45.0147 79 47.5V82.5C79 84.9853 76.9853 87 74.5 87H69.1C67.25 87 65.52 86.08 64.48 84.55L52 66.2V82.5C52 84.9853 49.9853 87 47.5 87H46C43.5147 87 41.5 84.9853 41.5 82.5V47.5Z"
+        fill="url(#mono-fill)"
+      />
+    </g>
   </g>
 </svg>

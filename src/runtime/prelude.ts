@@ -95,6 +95,9 @@ function registerTabMessageBridge(): void {
   }
 }
 
+// Mark page so shared `enhancements.js` knows a full theme bundle is active
+(window as Window & { __NS_EXT_THEME_ACTIVE__?: boolean }).__NS_EXT_THEME_ACTIVE__ = true;
+
 // Synchronous initialization before upstream `src/main.tsx` executes
 installGmStorageShim();
 installLocalStorageBridge();

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+  DEFAULT_EXT_ENHANCEMENTS,
+  EXT_ENHANCEMENTS_KEY,
+  loadExtEnhancements,
+  resetExtEnhancements,
+  saveExtEnhancements,
+  type ExtEnhancements,
+} from '../shared/ext-enhancements';
+import {
   DEFAULT_EXT_SETTINGS,
   EXT_SETTINGS_KEY,
   loadExtSettings,
@@ -26,8 +34,22 @@ import { SharedPrefsTab } from './components/SharedPrefsTab';
 import { StickersTab } from './components/StickersTab';
 import { ThemeDetailPanel } from './components/ThemeDetailPanel';
 import { ThemesTab } from './components/ThemesTab';
+import { ToolsTab } from './components/ToolsTab';
 
-type MainTab = 'themes' | 'stickers' | 'shared' | 'extension';
+type MainTab = 'themes' | 'tools' | 'stickers' | 'shared' | 'extension';
+
+const WHATS_NEW_KEY = 'ns_ext_whats_new_v1';
+const ONBOARDING_KEY = 'ns_ext_onboarding_v1';
+
+interface WhatsNewNotice {
+  version: string;
+  previousVersion?: string;
+  dismissed?: boolean;
+}
+
+interface OnboardingState {
+  dismissed?: boolean;
+}
 
 interface PendingForceAction {
   kind: 'theme' | 'toggle' | 'reload';
@@ -57,12 +79,15 @@ export function SidePanelApp() {
   const [detailTheme, setDetailTheme] = useState<UpstreamThemeMeta | null>(null);
   const [extSettings, setExtSettings] = useState<ExtSettings>(DEFAULT_EXT_SETTINGS);
   const [sharedProfile, setSharedProfile] = useState<SharedProfile>(DEFAULT_SHARED_PROFILE);
+  const [enhancements, setEnhancements] = useState<ExtEnhancements>(DEFAULT_EXT_ENHANCEMENTS);
   const [tabStatus, setTabStatus] = useState<GetTabStatusResponse>({
     status: 'non-nodeseek',
     openNodeSeekTabs: 0,
   });
   const [busy, setBusy] = useState(false);
   const [needsReloadNotice, setNeedsReloadNotice] = useState<string | null>(null);
+  const [whatsNew, setWhatsNew] = useState<WhatsNewNotice | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingForceAction | null>(null);
   const [toast, setToast] = useState<ToastItem | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -94,9 +119,14 @@ export function SidePanelApp() {
   }, []);
 
   const reloadAllFromStorage = useCallback(async () => {
-    const [ext, shared] = await Promise.all([loadExtSettings(), loadSharedProfile()]);
+    const [ext, shared, enh] = await Promise.all([
+      loadExtSettings(),
+      loadSharedProfile(),
+      loadExtEnhancements(),
+    ]);
     setExtSettings(ext);
     setSharedProfile(shared);
+    setEnhancements(enh);
   }, []);
 
   // Keep Side Panel's own light/dark theme in 0ms sync with `extSettings.colorMode`
@@ -128,13 +158,27 @@ export function SidePanelApp() {
   useEffect(() => {
     void reloadAllFromStorage();
     void refreshTabStatus();
+    void chrome.storage.local.get([WHATS_NEW_KEY, ONBOARDING_KEY]).then((res) => {
+      const wn = res[WHATS_NEW_KEY] as WhatsNewNotice | undefined;
+      if (wn && !wn.dismissed && wn.version) {
+        setWhatsNew(wn);
+      }
+      const ob = res[ONBOARDING_KEY] as OnboardingState | undefined;
+      if (ob && ob.dismissed === false) {
+        setShowOnboarding(true);
+      }
+    });
 
     const onStorageChange = (
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string
     ) => {
       if (areaName !== 'local') return;
-      if (changes[EXT_SETTINGS_KEY] || changes[SHARED_PROFILE_KEY]) {
+      if (
+        changes[EXT_SETTINGS_KEY] ||
+        changes[SHARED_PROFILE_KEY] ||
+        changes[EXT_ENHANCEMENTS_KEY]
+      ) {
         void reloadAllFromStorage();
         scheduleTabStatusRefresh(80);
       }
@@ -258,9 +302,15 @@ export function SidePanelApp() {
     setSharedProfile(next);
   };
 
+  const handleUpdateEnhancements = async (patch: Partial<ExtEnhancements>) => {
+    const next = await saveExtEnhancements(patch);
+    setEnhancements(next);
+  };
+
   const handleResetSharedProfile = async () => {
-    const fresh = await resetSharedProfile();
+    const [fresh, freshEnh] = await Promise.all([resetSharedProfile(), resetExtEnhancements()]);
     setSharedProfile(fresh);
+    setEnhancements(freshEnh);
     await chrome.runtime.sendMessage({
       type: 'NS_EXT_SET_COLOR_MODE',
       payload: { mode: fresh.theme },
@@ -273,6 +323,8 @@ export function SidePanelApp() {
     setExtSettings(next);
     if (patch.syncSharedData !== undefined) {
       setNeedsReloadNotice('跨主题数据共享策略已更新，刷新当前页即可生效');
+    } else if (patch.nativeEnhancementsEnabled !== undefined && !next.enabled) {
+      setNeedsReloadNotice('原版模式增强策略已更新，刷新当前页即可生效');
     }
   };
 
@@ -379,6 +431,24 @@ export function SidePanelApp() {
       };
     }
     if (tabStatus.status === 'paused') {
+      if (extSettings.nativeEnhancementsEnabled) {
+        if (tabStatus.mountedThemeId === 'native') {
+          return {
+            tone: 'info',
+            text: '原版 NodeSeek · 轻量增强运行中（高亮/备注/屏蔽/置顶）',
+            actionLabel: null,
+            onAction: null,
+          };
+        }
+        return {
+          tone: 'warn',
+          text: '已暂停主题 · 刷新当前页以启用原版轻量增强',
+          actionLabel: '刷新此页',
+          onAction: () => {
+            void handleApplyAndReload(false);
+          },
+        };
+      }
       return {
         tone: 'muted',
         text: '主题已暂停 · 当前浏览原版 NodeSeek',
@@ -397,7 +467,13 @@ export function SidePanelApp() {
         void handleOpenOrFocusNodeSeek();
       },
     };
-  }, [tabStatus, mountedMismatch, activeThemeName, extSettings.activeThemeId]);
+  }, [
+    tabStatus,
+    mountedMismatch,
+    activeThemeName,
+    extSettings.activeThemeId,
+    extSettings.nativeEnhancementsEnabled,
+  ]);
 
   return (
     <div class="sp-shell">
@@ -445,13 +521,72 @@ export function SidePanelApp() {
         )}
       </div>
 
+      {showOnboarding && (
+        <div class="sp-whats-new" role="region" aria-label="快速上手引导">
+          <div class="sp-whats-new-body">
+            <strong>欢迎使用 NodeSeek Theme Studio（30 秒速览）</strong>
+            <span>1. 下方一键切换 4 套主题，或关掉右上总开关仅保留原版轻量增强。</span>
+            <span>2. 在 NodeSeek 页面划词右键，可一键添加高亮词、屏蔽词、拉黑或置顶私信。</span>
+            <span>3. 切到「工具」Tab 可用 VPS 剩余价值计算器、快捷短语（支持 /fm 展开）与关键词监控雷达。</span>
+            <div class="sp-banner-actions" style={{ marginTop: '4px' }}>
+              <button
+                type="button"
+                class="sp-btn-ghost"
+                onClick={() => {
+                  setActiveTab('tools');
+                  setDetailTheme(null);
+                  setShowOnboarding(false);
+                  void chrome.storage.local.set({ [ONBOARDING_KEY]: { dismissed: true } });
+                }}
+              >
+                去看看工具箱
+              </button>
+              <button
+                type="button"
+                class="sp-btn-ghost"
+                onClick={() => {
+                  setShowOnboarding(false);
+                  void chrome.storage.local.set({ [ONBOARDING_KEY]: { dismissed: true } });
+                }}
+              >
+                我知道了
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {whatsNew && !whatsNew.dismissed && (
+        <div class="sp-whats-new" role="status">
+          <div class="sp-whats-new-body">
+            <strong>已更新至 v{whatsNew.version}</strong>
+            <span>
+              新增主页等级旁天数、关键词高亮与导航、楼中屏蔽、私信置顶/搜索、用户备注、剩余价值计算器与云同步。
+            </span>
+          </div>
+          <button
+            type="button"
+            class="sp-icon-del"
+            title="知道了"
+            onClick={() => {
+              const next = { ...whatsNew, dismissed: true };
+              setWhatsNew(null);
+              void chrome.storage.local.set({ [WHATS_NEW_KEY]: next });
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
       <nav class="sp-tabs" aria-label="主功能导航">
         {(
           [
             { id: 'themes', label: '主题' },
+            { id: 'tools', label: '工具' },
             { id: 'stickers', label: '表情包' },
-            { id: 'shared', label: '共同设置' },
-            { id: 'extension', label: '扩展与备份' },
+            { id: 'shared', label: '设置' },
+            { id: 'extension', label: '扩展' },
           ] as const
         ).map((tab) => (
           <button
@@ -526,6 +661,14 @@ export function SidePanelApp() {
           />
         )}
 
+        {activeTab === 'tools' && (
+          <ToolsTab
+            enhancements={enhancements}
+            onUpdateEnhancements={(patch) => void handleUpdateEnhancements(patch)}
+            onNotify={(msg, kind) => showToast(msg, kind)}
+          />
+        )}
+
         {activeTab === 'stickers' && (
           <StickersTab
             profile={sharedProfile}
@@ -537,7 +680,9 @@ export function SidePanelApp() {
         {activeTab === 'shared' && (
           <SharedPrefsTab
             profile={sharedProfile}
+            enhancements={enhancements}
             onUpdateProfile={(patch) => void handleUpdateSharedProfile(patch)}
+            onUpdateEnhancements={(patch) => void handleUpdateEnhancements(patch)}
             onResetProfile={() => void handleResetSharedProfile()}
             onNotify={(msg, kind) => showToast(msg, kind)}
           />

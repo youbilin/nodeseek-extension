@@ -1,5 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { KeywordFilterRule } from '@ns-shared/types/nodeseek';
+import {
+  HIGHLIGHT_COLORS,
+  movePinnedDmUser,
+  removeUserNote,
+  togglePinnedDmUser,
+  upsertUserNote,
+  USER_NOTE_TONE_LIST,
+  validateHighlightPattern,
+  type ExtEnhancements,
+  type HighlightColorId,
+  type HighlightTarget,
+  type KeywordHighlightRule,
+  type UserNoteTone,
+} from '../../shared/ext-enhancements';
 import type { SharedProfile } from '../../shared/preferences-store';
 import type { NodeImageFetchKeyResponse } from '../../shared/protocol';
 import {
@@ -9,14 +23,34 @@ import {
   ToggleRow,
 } from './UiControls';
 
+const HIGHLIGHT_SWATCH_MAP: Record<HighlightColorId, string> = {
+  amber: '#f59e0b',
+  sky: '#0ea5e9',
+  rose: '#f43f5e',
+  emerald: '#10b981',
+  violet: '#8b5cf6',
+};
+
+const HIGHLIGHT_COLOR_ORDER: readonly HighlightColorId[] = [
+  'amber',
+  'sky',
+  'rose',
+  'emerald',
+  'violet',
+];
+
 export function SharedPrefsTab({
   profile,
+  enhancements,
   onUpdateProfile,
+  onUpdateEnhancements,
   onResetProfile,
   onNotify,
 }: {
   profile: SharedProfile;
+  enhancements: ExtEnhancements;
   onUpdateProfile: (patch: Partial<SharedProfile>) => void;
+  onUpdateEnhancements: (patch: Partial<ExtEnhancements>) => void;
   onResetProfile: () => void;
   onNotify: (msg: string, kind?: 'info' | 'success' | 'warn') => void;
 }) {
@@ -24,6 +58,18 @@ export function SharedPrefsTab({
   const [kwTarget, setKwTarget] = useState<KeywordFilterRule['target']>('both');
   const [kwRegex, setKwRegex] = useState(false);
   const [kwError, setKwError] = useState('');
+
+  const [hlInput, setHlInput] = useState('');
+  const [hlTarget, setHlTarget] = useState<HighlightTarget>('both');
+  const [hlColor, setHlColor] = useState<HighlightColorId>('amber');
+  const [hlRegex, setHlRegex] = useState(false);
+  const [hlError, setHlError] = useState('');
+
+  const [pinDmInput, setPinDmInput] = useState('');
+  const [noteUserInput, setNoteUserInput] = useState('');
+  const [noteTextInput, setNoteTextInput] = useState('');
+  const [noteTone, setNoteTone] = useState<UserNoteTone>('good');
+  const [noteSearch, setNoteSearch] = useState('');
   const [blockUserInput, setBlockUserInput] = useState('');
   const [showApiKey, setShowApiKey] = useState(false);
   const [apiKeyDraft, setApiKeyDraft] = useState(profile.nodeImageApiKey);
@@ -127,6 +173,101 @@ export function SharedPrefsTab({
     });
   };
 
+  const addHighlightRule = () => {
+    const pattern = hlInput.trim();
+    if (!pattern) return;
+    const err = validateHighlightPattern(pattern, hlRegex);
+    if (err) {
+      setHlError(err);
+      return;
+    }
+    setHlError('');
+    const rule: KeywordHighlightRule = {
+      id: `hl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      pattern,
+      isRegex: hlRegex,
+      target: hlTarget,
+      color: hlColor,
+      enabled: true,
+    };
+    onUpdateEnhancements({
+      keywordHighlightsEnabled: true,
+      keywordHighlights: [...enhancements.keywordHighlights, rule],
+    });
+    setHlInput('');
+    onNotify('高亮关键词已添加并实时生效', 'success');
+  };
+
+  const toggleHighlightRule = (id: string) => {
+    onUpdateEnhancements({
+      keywordHighlights: enhancements.keywordHighlights.map((r) =>
+        r.id === id ? { ...r, enabled: !r.enabled } : r
+      ),
+    });
+  };
+
+  const cycleHighlightColor = (id: string) => {
+    onUpdateEnhancements({
+      keywordHighlights: enhancements.keywordHighlights.map((r) => {
+        if (r.id !== id) return r;
+        const idx = HIGHLIGHT_COLOR_ORDER.indexOf(r.color);
+        const nextColor = HIGHLIGHT_COLOR_ORDER[(idx + 1) % HIGHLIGHT_COLOR_ORDER.length];
+        return { ...r, color: nextColor };
+      }),
+    });
+  };
+
+  const removeHighlightRule = (id: string) => {
+    onUpdateEnhancements({
+      keywordHighlights: enhancements.keywordHighlights.filter((r) => r.id !== id),
+    });
+  };
+
+  const addPinnedDmByName = () => {
+    const name = pinDmInput.trim();
+    if (!name) return;
+    const { next, pinned } = togglePinnedDmUser(enhancements.pinnedDmUsers, { name });
+    if (!pinned) {
+      setPinDmInput('');
+      onNotify(`「${name}」已在置顶列表中`, 'info');
+      return;
+    }
+    onUpdateEnhancements({ dmPinEnabled: true, pinnedDmUsers: next });
+    setPinDmInput('');
+    onNotify(`已置顶私信联系人 ${name}`, 'success');
+  };
+
+  const removePinnedDm = (index: number) => {
+    onUpdateEnhancements({
+      pinnedDmUsers: enhancements.pinnedDmUsers.filter((_, i) => i !== index),
+    });
+  };
+
+  const movePinnedDm = (index: number, dir: -1 | 1) => {
+    onUpdateEnhancements({
+      pinnedDmUsers: movePinnedDmUser(enhancements.pinnedDmUsers, index, dir),
+    });
+  };
+
+  const addUserNote = () => {
+    const name = noteUserInput.trim();
+    const note = noteTextInput.trim();
+    if (!name || !note) return;
+    onUpdateEnhancements({
+      userNotesEnabled: true,
+      userNotes: upsertUserNote(enhancements.userNotes, { name, note, tone: noteTone }),
+    });
+    setNoteUserInput('');
+    setNoteTextInput('');
+    onNotify(`已保存「${name}」的用户备注`, 'success');
+  };
+
+  const deleteUserNote = (name: string, uid?: number) => {
+    onUpdateEnhancements({
+      userNotes: removeUserNote(enhancements.userNotes, { name, uid }),
+    });
+  };
+
   const handleFetchNodeImageKey = async () => {
     if (fetchingKey) return;
     setFetchingKey(true);
@@ -186,6 +327,343 @@ export function SharedPrefsTab({
           checked={profile.hideReadPosts}
           onChange={(v) => onUpdateProfile({ hideReadPosts: v })}
         />
+      </SectionCard>
+
+      <SectionCard
+        title={`关键词高亮（${enhancements.keywordHighlights.length} 条）`}
+        subtitle="零侵入高亮匹配关键词（支持 5 色与正则），覆盖帖子标题与楼层正文"
+        action={
+          <button
+            type="button"
+            class={`sp-switch ${enhancements.keywordHighlightsEnabled ? 'is-on' : ''}`}
+            role="switch"
+            aria-checked={enhancements.keywordHighlightsEnabled}
+            title={enhancements.keywordHighlightsEnabled ? '暂停关键词高亮' : '开启关键词高亮'}
+            onClick={() =>
+              onUpdateEnhancements({
+                keywordHighlightsEnabled: !enhancements.keywordHighlightsEnabled,
+              })
+            }
+          >
+            <span class="sp-switch-thumb" />
+          </button>
+        }
+      >
+        <div class="sp-input-row">
+          <input
+            type="text"
+            placeholder="输入高亮关键词或正则（如 VPS、抽奖、CN2）..."
+            value={hlInput}
+            onInput={(e) => {
+              const val = (e.target as HTMLInputElement).value;
+              setHlInput(val);
+              setHlError(validateHighlightPattern(val, hlRegex));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') addHighlightRule();
+            }}
+          />
+          <button
+            type="button"
+            class="sp-btn-primary-sm"
+            disabled={Boolean(hlError)}
+            onClick={addHighlightRule}
+          >
+            高亮
+          </button>
+        </div>
+        {hlError && <div class="sp-inline-error">{hlError}</div>}
+        <div class="sp-inline-controls">
+          <select
+            class="sp-select"
+            value={hlTarget}
+            onChange={(e) =>
+              setHlTarget((e.target as HTMLSelectElement).value as HighlightTarget)
+            }
+          >
+            <option value="both">标题 + 正文</option>
+            <option value="title">仅帖子标题</option>
+            <option value="content">仅楼层正文</option>
+          </select>
+          <div class="sp-color-dots" role="radiogroup" aria-label="高亮颜色">
+            {HIGHLIGHT_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                class={`sp-color-dot ${hlColor === c.id ? 'is-active' : ''}`}
+                style={{ background: c.swatch }}
+                title={c.label}
+                aria-label={c.label}
+                aria-checked={hlColor === c.id}
+                role="radio"
+                onClick={() => setHlColor(c.id)}
+              />
+            ))}
+          </div>
+          <label class="sp-check-inline">
+            <input
+              type="checkbox"
+              checked={hlRegex}
+              onChange={(e) => {
+                const checked = (e.target as HTMLInputElement).checked;
+                setHlRegex(checked);
+                setHlError(validateHighlightPattern(hlInput, checked));
+              }}
+            />
+            <span>正则</span>
+          </label>
+        </div>
+        {enhancements.keywordHighlights.length > 0 && (
+          <div class="sp-rule-list">
+            {enhancements.keywordHighlights.map((r) => (
+              <div key={r.id} class={`sp-rule-item ${r.enabled ? '' : 'is-disabled'}`}>
+                <button
+                  type="button"
+                  class="sp-color-dot-sm"
+                  style={{ background: HIGHLIGHT_SWATCH_MAP[r.color] }}
+                  onClick={() => cycleHighlightColor(r.id)}
+                  title="点击切换高亮颜色"
+                  aria-label="切换高亮颜色"
+                />
+                <button
+                  type="button"
+                  class="sp-rule-main"
+                  onClick={() => toggleHighlightRule(r.id)}
+                  title="点击启用/暂停此高亮规则"
+                >
+                  <span class="sp-rule-text">{r.pattern}</span>
+                  <span class="sp-rule-meta">
+                    {r.isRegex ? 'RegEx' : '文本'} ·{' '}
+                    {r.target === 'both'
+                      ? '标题+正文'
+                      : r.target === 'title'
+                        ? '仅标题'
+                        : '仅正文'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  class="sp-icon-del"
+                  onClick={() => removeHighlightRule(r.id)}
+                  title="删除规则"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <ToggleRow
+          label="显示高亮命中导航与「仅看高亮」筛选条"
+          hint="列表或帖内命中关键词时在右下角显示快速跳转与一键筛选悬浮条"
+          checked={enhancements.keywordHighlightNavEnabled}
+          onChange={(v) => onUpdateEnhancements({ keywordHighlightNavEnabled: v })}
+        />
+      </SectionCard>
+
+      <SectionCard
+        title="页面交互增强"
+        subtitle="全 4 套主题与原版增强模式通用，0ms 实时生效（选中文本右键也可快捷添加）"
+      >
+        <ToggleRow
+          label="用户主页在等级旁连体显示加入天数"
+          hint="将注册天数紧贴 Lv 等级徽章连着展示，悬停可看精确注册日期"
+          checked={enhancements.showProfileJoinDays}
+          onChange={(v) => onUpdateEnhancements({ showProfileJoinDays: v })}
+        />
+        <ToggleRow
+          label="低龄新号交易安全预警"
+          hint="对注册天数低于阈值的账号显示柔和提醒徽章（复用注册天数缓存）"
+          checked={enhancements.newAccountWarnEnabled}
+          onChange={(v) => onUpdateEnhancements({ newAccountWarnEnabled: v })}
+        />
+        {enhancements.newAccountWarnEnabled && (
+          <SliderRow
+            label="新号预警天数阈值"
+            value={enhancements.newAccountWarnDays}
+            min={7}
+            max={180}
+            step={1}
+            unit=" 天"
+            onChange={(v) => onUpdateEnhancements({ newAccountWarnDays: v })}
+          />
+        )}
+        <ToggleRow
+          label="用户备注与交易信誉标签"
+          hint="在用户主页、信息流与楼层名旁展示本地备注，点击即可编辑"
+          checked={enhancements.userNotesEnabled}
+          onChange={(v) => onUpdateEnhancements({ userNotesEnabled: v })}
+        />
+        <ToggleRow
+          label="楼中帖子快捷屏蔽用户 & 折叠回复"
+          hint="在每个非本人楼层添加「屏蔽」按钮，拉黑后立即折叠该用户楼中发言"
+          checked={enhancements.floorQuickBlockEnabled}
+          onChange={(v) => onUpdateEnhancements({ floorQuickBlockEnabled: v })}
+        />
+        <ToggleRow
+          label="私信联系人置顶功能"
+          hint="在私信会话列表项悬停点击图钉即可置顶，跨全部主题共享"
+          checked={enhancements.dmPinEnabled}
+          onChange={(v) => onUpdateEnhancements({ dmPinEnabled: v })}
+        />
+        <ToggleRow
+          label="私信列表内联搜索与「置顶/未读」筛选"
+          hint="按用户名或本地备注快速定位私信对象"
+          checked={enhancements.dmSearchEnabled}
+          onChange={(v) => onUpdateEnhancements({ dmSearchEnabled: v })}
+        />
+      </SectionCard>
+
+      <SectionCard
+        title={`用户备注与信誉标签（${enhancements.userNotes.length} 人）`}
+        subtitle="适合交易区标记靠谱卖家、历史交易对象或风险提醒，纯本地存储"
+      >
+        <div class="sp-input-row">
+          <input
+            type="text"
+            placeholder="用户名"
+            style={{ maxWidth: '115px' }}
+            value={noteUserInput}
+            onInput={(e) => setNoteUserInput((e.target as HTMLInputElement).value)}
+          />
+          <input
+            type="text"
+            placeholder="备注内容（如：靠谱出鸡）"
+            maxLength={60}
+            value={noteTextInput}
+            onInput={(e) => setNoteTextInput((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') addUserNote();
+            }}
+          />
+          <button
+            type="button"
+            class="sp-btn-primary-sm"
+            disabled={!noteUserInput.trim() || !noteTextInput.trim()}
+            onClick={addUserNote}
+          >
+            保存
+          </button>
+        </div>
+        <div class="sp-inline-controls">
+          <div class="sp-color-dots" role="radiogroup" aria-label="备注标签语义色">
+            {USER_NOTE_TONE_LIST.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                class={`sp-tone-chip is-${t.id} ${noteTone === t.id ? 'is-active' : ''}`}
+                onClick={() => setNoteTone(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {enhancements.userNotes.length > 4 && (
+          <div class="sp-input-row">
+            <input
+              type="text"
+              placeholder="搜索已备注的用户名或标签..."
+              value={noteSearch}
+              onInput={(e) => setNoteSearch((e.target as HTMLInputElement).value)}
+            />
+          </div>
+        )}
+        {enhancements.userNotes.length > 0 && (
+          <div class="sp-rule-list">
+            {enhancements.userNotes
+              .filter((n) => {
+                const q = noteSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  n.name.toLowerCase().includes(q) ||
+                  n.note.toLowerCase().includes(q) ||
+                  String(n.uid || '').includes(q)
+                );
+              })
+              .map((n) => (
+                <div key={`${n.uid ?? 'n'}:${n.name}`} class="sp-rule-item">
+                  <div class="sp-rule-main" style={{ cursor: 'default' }}>
+                    <span class="sp-rule-text">
+                      {n.name}
+                      <span class={`sp-note-pill is-${n.tone}`}>{n.note}</span>
+                    </span>
+                    {n.uid && <span class="sp-rule-meta">UID {n.uid}</span>}
+                  </div>
+                  <button
+                    type="button"
+                    class="sp-icon-del"
+                    onClick={() => deleteUserNote(n.name, n.uid)}
+                    title="删除备注"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title={`私信置顶联系人（${enhancements.pinnedDmUsers.length} 人）`}
+        subtitle="支持在站内私信列表点击图钉置顶，或在此按用户名手动置顶与排序"
+      >
+        <div class="sp-input-row">
+          <input
+            type="text"
+            placeholder="输入私信用户名..."
+            value={pinDmInput}
+            onInput={(e) => setPinDmInput((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') addPinnedDmByName();
+            }}
+          />
+          <button type="button" class="sp-btn-primary-sm" onClick={addPinnedDmByName}>
+            置顶
+          </button>
+        </div>
+        {enhancements.pinnedDmUsers.length > 0 && (
+          <div class="sp-rule-list">
+            {enhancements.pinnedDmUsers.map((u, idx) => (
+              <div key={`${u.uid ?? 'n'}:${u.name}`} class="sp-rule-item">
+                <div class="sp-rule-main" style={{ cursor: 'default' }}>
+                  <span class="sp-rule-text">{u.name}</span>
+                  <span class="sp-rule-meta">
+                    {u.uid ? `UID ${u.uid} · ` : ''}置顶 #{idx + 1}
+                  </span>
+                </div>
+                <div class="sp-pin-order-btns">
+                  <button
+                    type="button"
+                    class="sp-mini-btn"
+                    disabled={idx === 0}
+                    title="上移"
+                    onClick={() => movePinnedDm(idx, -1)}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    class="sp-mini-btn"
+                    disabled={idx === enhancements.pinnedDmUsers.length - 1}
+                    title="下移"
+                    onClick={() => movePinnedDm(idx, 1)}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    class="sp-icon-del"
+                    onClick={() => removePinnedDm(idx)}
+                    title="取消置顶"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </SectionCard>
 
       <SectionCard

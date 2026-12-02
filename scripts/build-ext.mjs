@@ -5,24 +5,48 @@
  * Zero-modification upstream build:
  *   1. Inspects `../nodeseek-ui` (read-only) via `discover-upstream.mjs`
  *   2. Generates `src/shared/generated-catalog.ts`
- *   3. Builds Extension Shell (Popup + Options + MV3 Service Worker)
- *   4. Builds each discovered upstream theme as a standalone IIFE bundle
- *      (`dist/themes/<id>.js`) with extension GM_* prelude & head-promoted CSS
+ *   3. Builds Extension Shell (Side Panel + MV3 Service Worker)
+ *   4. Builds discovered upstream themes in parallel as standalone IIFE bundles
+ *      (`dist/themes/<id>.js`) with extension GM_* prelude, enhancement engine
+ *      & head-promoted CSS
  *   5. Copies icons & upstream sticker assets + writes `dist/manifest.json`
+ *   6. Runs post-build integrity verification on manifest & output artifacts
  *
  * Flags:
- *   --catalog-only   Only regenerate `src/shared/generated-catalog.ts`
- *   --theme=<id>     Only rebuild a single upstream theme (after shell)
+ *   --catalog-only      Only regenerate `src/shared/generated-catalog.ts`
+ *   --shell-only        Only rebuild Extension Shell (Side Panel + SW) & manifest
+ *   --theme=<id>        Only rebuild a single upstream theme (keeps other bundles)
+ *   --sourcemap         Emit inline sourcemaps for local debugging
+ *   --concurrency=<n>   Max parallel theme builds (default: auto 2..4)
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { availableParallelism, cpus } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build as viteBuild } from 'vite';
 import preact from '@preact/preset-vite';
 import { extRoot, inspectUpstream } from './discover-upstream.mjs';
 
 const pkg = JSON.parse(readFileSync(join(extRoot, 'package.json'), 'utf8'));
-const distDir = join(extRoot, 'dist');
 const generatedCatalogPath = join(extRoot, 'src', 'shared', 'generated-catalog.ts');
+
+function getOutDir(target) {
+  return join(extRoot, target === 'firefox' ? 'dist-firefox' : 'dist');
+}
+
+/** Bundle size budgets in kilobytes (warn / hard fail). */
+const SIZE_BUDGETS_KB = {
+  background: { warn: 80, fail: 160 },
+  enhancements: { warn: 135, fail: 180 },
+  theme: { warn: 550, fail: 800 },
+};
 
 /** Normalises Windows backslashes for Vite virtual modules and TS imports. */
 function toPosix(p) {
@@ -33,6 +57,23 @@ function toPosix(p) {
 function normPath(p) {
   const posix = toPosix(p).split('?')[0];
   return process.platform === 'win32' ? posix.toLowerCase() : posix;
+}
+
+/** Controlled concurrency runner for parallel theme bundling. */
+async function runWithConcurrency(items, limit, worker) {
+  const results = new Array(items.length);
+  let cursor = 0;
+
+  async function next() {
+    while (cursor < items.length) {
+      const idx = cursor++;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(Math.max(1, limit), items.length) }, () => next());
+  await Promise.all(workers);
+  return results;
 }
 
 /** Writes `src/shared/generated-catalog.ts` from the read-only upstream snapshot. */
@@ -88,6 +129,10 @@ export const UPSTREAM_CONNECT_HOSTS: readonly string[] = ${JSON.stringify(upstre
 export const UPSTREAM_THEMES: readonly UpstreamThemeMeta[] = ${JSON.stringify(catalogThemes, null, 2)};
 `;
 
+  // Avoid rewriting identical content so dev-watch & TypeScript caches stay warm
+  if (existsSync(generatedCatalogPath) && readFileSync(generatedCatalogPath, 'utf8') === content) {
+    return;
+  }
   writeFileSync(generatedCatalogPath, content, 'utf8');
 }
 
@@ -106,29 +151,42 @@ function createPreactAliases() {
 }
 
 /**
- * Intercepts upstream `shared/hooks/useThemeMode.ts` imports and routes them
- * through our extension bridge so Popup light/dark toggles apply with 0ms
- * live reactivity and zero reload, without modifying any upstream file.
+ * Intercepts selected upstream shared modules and routes them through our
+ * extension bridges (Zero-Diff Upstream):
+ *   - `shared/hooks/useThemeMode.ts`       -> 0ms live Side Panel color sync
+ *   - `shared/services/user-badges.ts`     -> higher concurrency (8) + shares join days
+ *   - `shared/components/StickerPicker.tsx`-> auto-collapse picker after clicking a sticker
  */
-function redirectUseThemeModePlugin(upstreamRoot) {
-  const upstreamHookNorm = normPath(resolve(upstreamRoot, 'shared/hooks/useThemeMode.ts'));
-  const bridgeAbs = toPosix(resolve(extRoot, 'src/runtime/useThemeMode-bridge.ts'));
-  const bridgeNorm = normPath(bridgeAbs);
+function redirectUpstreamBridgesPlugin(upstreamRoot) {
+  const routes = [
+    {
+      from: normPath(resolve(upstreamRoot, 'shared/hooks/useThemeMode.ts')),
+      to: toPosix(resolve(extRoot, 'src/runtime/useThemeMode-bridge.ts')),
+    },
+    {
+      from: normPath(resolve(upstreamRoot, 'shared/services/user-badges.ts')),
+      to: toPosix(resolve(extRoot, 'src/runtime/user-badges-bridge.ts')),
+    },
+    {
+      from: normPath(resolve(upstreamRoot, 'shared/components/StickerPicker.tsx')),
+      to: toPosix(resolve(extRoot, 'src/runtime/sticker-picker-bridge.tsx')),
+    },
+  ];
+  const bridgeNormSet = new Set(routes.map((r) => normPath(r.to)));
 
   return {
-    name: 'ns-ext-use-theme-mode-bridge',
+    name: 'ns-ext-upstream-bridges',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer) return null;
-      if (normPath(importer) === bridgeNorm) return null;
+      if (bridgeNormSet.has(normPath(importer))) return null;
 
       const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
       if (!resolved) return null;
 
-      if (normPath(resolved.id) === upstreamHookNorm) {
-        return bridgeAbs;
-      }
-      return null;
+      const resolvedNorm = normPath(resolved.id);
+      const hit = routes.find((r) => r.from === resolvedNorm);
+      return hit ? hit.to : null;
     },
   };
 }
@@ -165,8 +223,19 @@ function inlineThemeCssPlugin(themeId) {
 }
 
 /** Builds Extension Shell: Side Panel and MV3 Service Worker. */
-async function buildExtensionShell(upstream) {
+async function buildExtensionShell(
+  upstream,
+  outDir,
+  { emptyOutDir = true, sourcemap = false } = {}
+) {
+  const t0 = Date.now();
   console.log('[build-ext] Building extension shell (Side Panel, Service Worker)...');
+
+  if (!emptyOutDir) {
+    // In incremental --shell-only mode, clean only shell-owned outputs while preserving themes/ & stickers/
+    rmSync(join(outDir, 'sidepanel'), { recursive: true, force: true });
+    rmSync(join(outDir, 'background.js'), { force: true });
+  }
 
   await viteBuild({
     root: join(extRoot, 'src'),
@@ -182,10 +251,11 @@ async function buildExtensionShell(upstream) {
     },
     plugins: [preact()],
     build: {
-      outDir: distDir,
-      emptyOutDir: true,
+      outDir,
+      emptyOutDir,
       target: 'es2022',
       minify: 'esbuild',
+      sourcemap: sourcemap ? 'inline' : false,
       rollupOptions: {
         input: {
           sidepanel: resolve(extRoot, 'src/sidepanel/index.html'),
@@ -200,10 +270,52 @@ async function buildExtensionShell(upstream) {
       },
     },
   });
+
+  console.log(`[build-ext] Shell ready in ${Date.now() - t0}ms`);
+}
+
+/** Builds shared standalone enhancements IIFE bundle (`<outDir>/enhancements.js`). */
+async function buildSharedEnhancementsBundle(upstream, outDir, { sourcemap = false } = {}) {
+  const t0 = Date.now();
+  await viteBuild({
+    root: extRoot,
+    publicDir: false,
+    configFile: false,
+    logLevel: 'warn',
+    resolve: {
+      alias: [
+        { find: '@ext', replacement: resolve(extRoot, 'src') },
+        { find: '@ns-shared', replacement: resolve(upstream.upstreamRoot, 'shared') },
+        ...createPreactAliases(),
+      ],
+    },
+    build: {
+      outDir,
+      emptyOutDir: false,
+      target: 'es2022',
+      minify: 'esbuild',
+      sourcemap: sourcemap ? 'inline' : false,
+      lib: {
+        entry: resolve(extRoot, 'src/runtime/native-enhancements-entry.ts'),
+        name: 'NsExtEnhancements',
+        formats: ['iife'],
+        fileName: () => 'enhancements.js',
+      },
+      rollupOptions: {
+        output: {
+          inlineDynamicImports: true,
+        },
+      },
+    },
+  });
+  const bytes = statSync(join(outDir, 'enhancements.js')).size;
+  console.log(
+    `[build-ext] Shared enhancements -> enhancements.js (${(bytes / 1024).toFixed(1)} kB, ${Date.now() - t0}ms)`
+  );
 }
 
 /** Builds a single upstream theme as a self-contained classic IIFE content script. */
-async function buildSingleTheme(upstream, theme) {
+async function buildSingleTheme(upstream, outDir, theme, { sourcemap = false } = {}) {
   const virtualEntryPath = resolve(extRoot, `__ns_ext_virtual_entry_${theme.id}.ts`);
   const virtualEntryPosix = toPosix(virtualEntryPath);
   const preludeAbs = toPosix(resolve(extRoot, 'src/runtime/prelude.ts'));
@@ -237,7 +349,7 @@ async function buildSingleTheme(upstream, theme) {
           return null;
         },
       },
-      redirectUseThemeModePlugin(upstream.upstreamRoot),
+      redirectUpstreamBridgesPlugin(upstream.upstreamRoot),
       preact(),
       inlineThemeCssPlugin(theme.id),
     ],
@@ -249,10 +361,11 @@ async function buildSingleTheme(upstream, theme) {
       __NS_EXT_BUILD__: JSON.stringify(true),
     },
     build: {
-      outDir: join(distDir, 'themes'),
+      outDir: join(outDir, 'themes'),
       emptyOutDir: false,
       target: 'es2022',
       minify: 'esbuild',
+      sourcemap: sourcemap ? 'inline' : false,
       cssCodeSplit: false,
       lib: {
         entry: virtualEntryPath,
@@ -269,21 +382,32 @@ async function buildSingleTheme(upstream, theme) {
   });
 }
 
-/** Generates `dist/manifest.json` synced with upstream route & connect contracts. */
-function writeManifest(upstream) {
+/** Generates `<outDir>/manifest.json` synced with upstream contracts for Chrome or Firefox MV3. */
+function writeManifest(upstream, outDir, target = 'chrome') {
   const hostPermissions = [
     ...upstream.origins.map((o) => `${o.replace(/\/+$/, '')}/*`),
     ...upstream.connectHosts.map((host) => `https://${host}/*`),
     'https://*.nodeimage.com/*',
   ];
 
+  const isFirefox = target === 'firefox';
+  const permissions = [
+    'storage',
+    'scripting',
+    'alarms',
+    ...(isFirefox ? [] : ['sidePanel']),
+    'contextMenus',
+    'notifications',
+    'declarativeNetRequestWithHostAccess',
+  ];
+
   const manifest = {
     manifest_version: 3,
-    name: 'NodeSeek Theme Suite',
-    short_name: 'NodeSeek UI',
+    default_locale: 'zh_CN',
+    name: '__MSG_extName__',
+    short_name: '__MSG_extShortName__',
     version: pkg.version,
-    description:
-      'All-in-one Chrome Extension for the NodeSeek Theme Ecosystem — Zero-FOUC document_start rendering & instant multi-theme switching.',
+    description: '__MSG_extDescription__',
     icons: {
       16: 'icons/icon-16.png',
       32: 'icons/icon-32.png',
@@ -291,26 +415,52 @@ function writeManifest(upstream) {
       128: 'icons/icon-128.png',
     },
     action: {
-      default_title: '打开 NodeSeek Theme Suite 侧边栏',
+      default_title: '__MSG_actionTitle__',
       default_icon: {
         16: 'icons/icon-16.png',
         32: 'icons/icon-32.png',
         48: 'icons/icon-48.png',
       },
     },
-    side_panel: {
-      default_path: 'sidepanel/index.html',
-    },
+    ...(isFirefox
+      ? {
+          sidebar_action: {
+            default_title: '__MSG_extName__',
+            default_panel: 'sidepanel/index.html',
+            default_icon: {
+              16: 'icons/icon-16.png',
+              32: 'icons/icon-32.png',
+              48: 'icons/icon-48.png',
+            },
+          },
+          browser_specific_settings: {
+            gecko: {
+              id: 'nodeseek-theme-suite@youbilin.dev',
+              strict_min_version: '128.0',
+            },
+          },
+        }
+      : {
+          side_panel: {
+            default_path: 'sidepanel/index.html',
+          },
+        }),
     options_ui: {
       page: 'sidepanel/index.html',
       open_in_tab: true,
     },
-    background: {
-      service_worker: 'background.js',
-      type: 'module',
-    },
-    permissions: ['storage', 'scripting', 'alarms', 'sidePanel', 'declarativeNetRequestWithHostAccess'],
+    background: isFirefox
+      ? {
+          scripts: ['background.js'],
+          type: 'module',
+        }
+      : {
+          service_worker: 'background.js',
+          type: 'module',
+        },
+    permissions,
     host_permissions: [...new Set(hostPermissions)],
+    optional_host_permissions: ['https://*/*', 'http://*/*'],
     declarative_net_request: {
       rule_resources: [
         {
@@ -331,22 +481,19 @@ function writeManifest(upstream) {
         suggested_key: {
           default: 'Alt+Shift+D',
         },
-        description: '切换当前 NodeSeek 页面深浅色模式',
+        description: '__MSG_cmdToggleColorMode__',
       },
       'toggle-master-switch': {
         suggested_key: {
           default: 'Alt+Shift+N',
         },
-        description: '在当前激活主题与原版 NodeSeek 之间切换',
+        description: '__MSG_cmdToggleMasterSwitch__',
       },
     },
   };
 
-  writeFileSync(join(distDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
+  writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
-  // Strip Chrome's automatic `Origin: chrome-extension://<id>` header on
-  // Service Worker requests to api.nodeimage.com (whose Express CORS middleware
-  // otherwise throws HTTP 500 Internal Server Error for chrome-extension origins).
   const dnrRules = [
     {
       id: 1,
@@ -368,30 +515,118 @@ function writeManifest(upstream) {
     },
   ];
   writeFileSync(
-    join(distDir, 'dnr-nodeimage.json'),
+    join(outDir, 'dnr-nodeimage.json'),
     JSON.stringify(dnrRules, null, 2) + '\n',
     'utf8'
   );
+  return manifest;
 }
 
-/** Copies extension icons and upstream sticker assets into `dist/`. */
-function copyStaticAssets(upstream) {
+/** Copies extension icons, `_locales` i18n bundles, and upstream sticker assets into `<outDir>/`. */
+function copyStaticAssets(upstream, outDir) {
   const iconsSrc = join(extRoot, 'public', 'icons');
   if (existsSync(iconsSrc)) {
-    cpSync(iconsSrc, join(distDir, 'icons'), { recursive: true });
+    cpSync(iconsSrc, join(outDir, 'icons'), { recursive: true });
+  }
+
+  const localesSrc = join(extRoot, 'public', '_locales');
+  if (existsSync(localesSrc)) {
+    cpSync(localesSrc, join(outDir, '_locales'), { recursive: true });
   }
 
   if (upstream.stickersDir && existsSync(upstream.stickersDir)) {
-    const stickersDest = join(distDir, 'assets', 'stickers');
+    const stickersDest = join(outDir, 'assets', 'stickers');
     mkdirSync(stickersDest, { recursive: true });
     cpSync(upstream.stickersDir, stickersDest, { recursive: true });
+  }
+}
+
+/** Verifies every file referenced by `<outDir>/manifest.json` and active themes exists & obeys size budgets. */
+export function verifyBuildOutputs(upstream, expectedThemes, outDir = getOutDir('chrome')) {
+  const manifestPath = join(outDir, 'manifest.json');
+  if (!existsSync(manifestPath)) {
+    throw new Error(`[build-ext] Integrity check failed: ${manifestPath} missing`);
+  }
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+
+  const bgFiles = manifest.background?.service_worker
+    ? [manifest.background.service_worker]
+    : Array.isArray(manifest.background?.scripts)
+      ? manifest.background.scripts
+      : [];
+
+  const panelPath =
+    manifest.side_panel?.default_path || manifest.sidebar_action?.default_panel;
+
+  const requiredFiles = [
+    ...bgFiles,
+    panelPath,
+    'enhancements.js',
+    '_locales/zh_CN/messages.json',
+    '_locales/en/messages.json',
+    ...Object.values(manifest.icons || {}),
+    ...(manifest.declarative_net_request?.rule_resources || []).map((r) => r.path),
+    ...expectedThemes.map((t) => t.bundleRelPath),
+  ].filter(Boolean);
+
+  const missing = [];
+  for (const rel of requiredFiles) {
+    const abs = join(outDir, rel);
+    if (!existsSync(abs) || statSync(abs).size === 0) {
+      missing.push(rel);
+    }
+  }
+
+  if (missing.length > 0) {
+    throw new Error(
+      `[build-ext] Integrity check failed — missing or empty artifacts:\n  - ${missing.join('\n  - ')}`
+    );
+  }
+
+  const checkBudget = (relPath, budget) => {
+    const abs = join(outDir, relPath);
+    if (!existsSync(abs)) return;
+    const kb = statSync(abs).size / 1024;
+    if (kb > budget.fail) {
+      throw new Error(
+        `[build-ext] Bundle budget exceeded: ${relPath} is ${kb.toFixed(1)} kB (hard limit ${budget.fail} kB)`
+      );
+    }
+    if (kb > budget.warn) {
+      console.warn(
+        `[build-ext] WARNING: ${relPath} is ${kb.toFixed(1)} kB (soft budget ${budget.warn} kB)`
+      );
+    }
+  };
+
+  checkBudget('background.js', SIZE_BUDGETS_KB.background);
+  checkBudget('enhancements.js', SIZE_BUDGETS_KB.enhancements);
+  for (const theme of expectedThemes) {
+    checkBudget(theme.bundleRelPath, SIZE_BUDGETS_KB.theme);
   }
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const catalogOnly = args.includes('--catalog-only');
+  const shellOnly = args.includes('--shell-only');
+  const sourcemap = args.includes('--sourcemap');
+  const targetArg = args.find((a) => a.startsWith('--target='))?.slice('--target='.length) || 'chrome';
+  if (targetArg !== 'chrome' && targetArg !== 'firefox') {
+    throw new Error(`[build-ext] 不支持的构建目标 "${targetArg}"，请使用 chrome 或 firefox`);
+  }
+  const outDir = getOutDir(targetArg);
+
   const themeFlag = args.find((a) => a.startsWith('--theme='))?.slice('--theme='.length);
+  const concurrencyRaw = args
+    .find((a) => a.startsWith('--concurrency='))
+    ?.slice('--concurrency='.length);
+
+  const cpuCount = typeof availableParallelism === 'function' ? availableParallelism() : cpus().length;
+  const defaultConcurrency = Math.min(4, Math.max(2, cpuCount - 1));
+  const concurrency = concurrencyRaw
+    ? Math.max(1, Math.min(8, parseInt(concurrencyRaw, 10) || defaultConcurrency))
+    : defaultConcurrency;
 
   const upstream = inspectUpstream();
   writeGeneratedCatalog(upstream);
@@ -402,7 +637,19 @@ async function main() {
   }
 
   const start = Date.now();
-  await buildExtensionShell(upstream);
+  const hasExistingDist = existsSync(join(outDir, 'manifest.json'));
+
+  if (shellOnly) {
+    await buildExtensionShell(upstream, outDir, { emptyOutDir: !hasExistingDist, sourcemap });
+    await buildSharedEnhancementsBundle(upstream, outDir, { sourcemap });
+    copyStaticAssets(upstream, outDir);
+    writeManifest(upstream, outDir, targetArg);
+    verifyBuildOutputs(upstream, [], outDir);
+    console.log(
+      `[build-ext] Shell-only (${targetArg}) done in ${((Date.now() - start) / 1000).toFixed(2)}s -> ${outDir}`
+    );
+    return;
+  }
 
   const targetThemes = themeFlag
     ? upstream.themes.filter((t) => t.id === themeFlag)
@@ -412,24 +659,52 @@ async function main() {
     throw new Error(`[build-ext] 未找到目标主题 "${themeFlag}"`);
   }
 
-  rmSync(join(distDir, 'themes'), { recursive: true, force: true });
-  mkdirSync(join(distDir, 'themes'), { recursive: true });
-
-  for (const theme of targetThemes) {
+  if (themeFlag && hasExistingDist) {
+    mkdirSync(join(outDir, 'themes'), { recursive: true });
+    const theme = targetThemes[0];
     const t0 = Date.now();
-    await buildSingleTheme(upstream, theme);
-    const outFile = join(distDir, 'themes', `${theme.id}.js`);
-    const sizeKb = (readFileSync(outFile).byteLength / 1024).toFixed(1);
+    await buildSingleTheme(upstream, outDir, theme, { sourcemap });
+    const outFile = join(outDir, 'themes', `${theme.id}.js`);
+    const sizeKb = (statSync(outFile).size / 1024).toFixed(1);
+    verifyBuildOutputs(upstream, targetThemes, outDir);
     console.log(
-      `[build-ext] Theme "${theme.id}" (v${theme.version}) -> dist/themes/${theme.id}.js (${sizeKb} kB, ${Date.now() - t0}ms)`
+      `[build-ext] Incremental theme "${theme.id}" (v${theme.version}) -> ${theme.bundleRelPath} (${sizeKb} kB, ${Date.now() - t0}ms)`
+    );
+    return;
+  }
+
+  // Full clean build
+  await buildExtensionShell(upstream, outDir, { emptyOutDir: true, sourcemap });
+  await buildSharedEnhancementsBundle(upstream, outDir, { sourcemap });
+
+  rmSync(join(outDir, 'themes'), { recursive: true, force: true });
+  mkdirSync(join(outDir, 'themes'), { recursive: true });
+
+  const themeReports = await runWithConcurrency(targetThemes, concurrency, async (theme) => {
+    const t0 = Date.now();
+    await buildSingleTheme(upstream, outDir, theme, { sourcemap });
+    const outFile = join(outDir, 'themes', `${theme.id}.js`);
+    const bytes = statSync(outFile).size;
+    return {
+      id: theme.id,
+      version: theme.version,
+      sizeKb: (bytes / 1024).toFixed(1),
+      ms: Date.now() - t0,
+    };
+  });
+
+  for (const rep of themeReports) {
+    console.log(
+      `[build-ext] Theme "${rep.id}" (v${rep.version}) -> themes/${rep.id}.js (${rep.sizeKb} kB, ${rep.ms}ms)`
     );
   }
 
-  copyStaticAssets(upstream);
-  writeManifest(upstream);
+  copyStaticAssets(upstream, outDir);
+  writeManifest(upstream, outDir, targetArg);
+  verifyBuildOutputs(upstream, targetThemes, outDir);
 
   console.log(
-    `[build-ext] Done in ${((Date.now() - start) / 1000).toFixed(2)}s -> ${distDir}`
+    `[build-ext] Done (${targetArg}, ${targetThemes.length} themes, concurrency=${concurrency}) in ${((Date.now() - start) / 1000).toFixed(2)}s -> ${outDir}`
   );
 }
 

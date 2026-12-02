@@ -1,0 +1,26 @@
+{
+  "extName": {
+    "message": "NodeSeek Theme Suite",
+    "description": "Extension name"
+  },
+  "extShortName": {
+    "message": "NodeSeek UI",
+    "description": "Extension short name"
+  },
+  "extDescription": {
+    "message": "NodeSeek 社区全合一美化与增强套件 — 多主题零闪现切换、关键词高亮与监控、楼中屏蔽、私信置顶、用户备注与剩余价值计算器。",
+    "description": "Extension description"
+  },
+  "actionTitle": {
+    "message": "打开 NodeSeek Theme Studio 侧边栏",
+    "description": "Toolbar button tooltip"
+  },
+  "cmdToggleColorMode": {
+    "message": "切换当前 NodeSeek 页面深浅色模式",
+    "description": "Shortcut description for toggling light/dark mode"
+  },
+  "cmdToggleMasterSwitch": {
+    "message": "在当前激活主题与原版 NodeSeek 之间切换",
+    "description": "Shortcut description for master switch"
+  }
+}

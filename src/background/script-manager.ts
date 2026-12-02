@@ -31,6 +31,9 @@ import type {
 } from '../shared/protocol';
 
 const ACTIVE_THEME_SCRIPT_ID = 'ns-ext-active-theme';
+const SHARED_ENHANCEMENTS_SCRIPT_ID = 'ns-ext-enhancements';
+const LEGACY_NATIVE_SCRIPT_ID = 'ns-ext-native-enhancements';
+const SHARED_ENHANCEMENTS_BUNDLE_PATH = 'enhancements.js';
 
 function buildMatches(): string[] {
   return UPSTREAM_ORIGINS.map((origin) => `${origin.replace(/\/+$/, '')}/*`);
@@ -47,17 +50,75 @@ function buildExcludeMatches(): string[] {
   return patterns;
 }
 
+async function upsertSingleScript(
+  existing: chrome.scripting.RegisteredContentScript | undefined,
+  desired: chrome.scripting.RegisteredContentScript
+): Promise<void> {
+  if (existing) {
+    const sameJs =
+      existing.js?.length === desired.js?.length &&
+      (existing.js ?? []).every((j, i) => j === desired.js?.[i]);
+    const sameMatches =
+      existing.matches?.length === desired.matches?.length &&
+      (existing.matches ?? []).every((m, i) => m === desired.matches?.[i]);
+    const sameExcludes =
+      (existing.excludeMatches?.length ?? 0) === (desired.excludeMatches?.length ?? 0) &&
+      (existing.excludeMatches ?? []).every((m, i) => m === desired.excludeMatches?.[i]);
+    if (sameJs && sameMatches && sameExcludes && existing.runAt === desired.runAt) {
+      return;
+    }
+    try {
+      await chrome.scripting.updateContentScripts([desired]);
+      return;
+    } catch {
+      await chrome.scripting.unregisterContentScripts({ ids: [desired.id] });
+    }
+  }
+  await chrome.scripting.registerContentScripts([desired]);
+}
+
 /**
- * Atomically aligns Chrome's registered dynamic content script with the
- * current `ExtSettings`.
+ * Atomically aligns Chrome's registered dynamic content scripts with `ExtSettings`:
+ *   - `ns-ext-active-theme`: mounts ONLY the selected theme bundle at `document_start`
+ *     when `settings.enabled === true`.
+ *   - `ns-ext-enhancements`: mounts the single shared `enhancements.js` bundle at
+ *     `document_idle` whenever `settings.enabled || settings.nativeEnhancementsEnabled`
+ *     (eliminating ~240 kB of duplicated enhancement code across the 4 theme bundles).
  */
 export async function syncRegisteredThemeScript(settings: ExtSettings): Promise<void> {
-  const existing = await chrome.scripting.getRegisteredContentScripts({
-    ids: [ACTIVE_THEME_SCRIPT_ID],
+  const existingList = await chrome.scripting.getRegisteredContentScripts({
+    ids: [ACTIVE_THEME_SCRIPT_ID, SHARED_ENHANCEMENTS_SCRIPT_ID, LEGACY_NATIVE_SCRIPT_ID],
   });
+  const existingTheme = existingList.find((s) => s.id === ACTIVE_THEME_SCRIPT_ID);
+  const existingShared = existingList.find((s) => s.id === SHARED_ENHANCEMENTS_SCRIPT_ID);
+  const existingLegacy = existingList.find((s) => s.id === LEGACY_NATIVE_SCRIPT_ID);
 
+  if (existingLegacy) {
+    await chrome.scripting.unregisterContentScripts({ ids: [LEGACY_NATIVE_SCRIPT_ID] });
+  }
+
+  const matches = buildMatches();
+  const excludeMatches = buildExcludeMatches();
+
+  // 1. Shared enhancements slot (active in theme mode OR native enhancements mode)
+  const shouldMountEnhancements = settings.enabled || settings.nativeEnhancementsEnabled;
+  if (shouldMountEnhancements) {
+    await upsertSingleScript(existingShared, {
+      id: SHARED_ENHANCEMENTS_SCRIPT_ID,
+      matches,
+      excludeMatches,
+      js: [SHARED_ENHANCEMENTS_BUNDLE_PATH],
+      runAt: 'document_idle',
+      world: 'ISOLATED',
+      persistAcrossSessions: true,
+    });
+  } else if (existingShared) {
+    await chrome.scripting.unregisterContentScripts({ ids: [SHARED_ENHANCEMENTS_SCRIPT_ID] });
+  }
+
+  // 2. Active theme slot
   if (!settings.enabled) {
-    if (existing.length > 0) {
+    if (existingTheme) {
       await chrome.scripting.unregisterContentScripts({ ids: [ACTIVE_THEME_SCRIPT_ID] });
     }
     return;
@@ -67,9 +128,7 @@ export async function syncRegisteredThemeScript(settings: ExtSettings): Promise<
     UPSTREAM_THEMES.find((t) => t.id === settings.activeThemeId) ?? UPSTREAM_THEMES[0];
   if (!theme) return;
 
-  const matches = buildMatches();
-  const excludeMatches = buildExcludeMatches();
-  const desiredScript: chrome.scripting.RegisteredContentScript = {
+  await upsertSingleScript(existingTheme, {
     id: ACTIVE_THEME_SCRIPT_ID,
     matches,
     excludeMatches,
@@ -77,29 +136,7 @@ export async function syncRegisteredThemeScript(settings: ExtSettings): Promise<
     runAt: 'document_start',
     world: 'ISOLATED',
     persistAcrossSessions: true,
-  };
-
-  if (existing.length > 0) {
-    const cur = existing[0];
-    const sameJs = cur.js?.length === 1 && cur.js[0] === theme.bundleRelPath;
-    const sameMatches =
-      cur.matches?.length === matches.length && cur.matches.every((m, i) => m === matches[i]);
-    const sameExcludes =
-      (cur.excludeMatches?.length ?? 0) === excludeMatches.length &&
-      (cur.excludeMatches ?? []).every((m, i) => m === excludeMatches[i]);
-    if (sameJs && sameMatches && sameExcludes && cur.runAt === 'document_start') {
-      return;
-    }
-    // Atomic update avoids any unregister gap during navigation
-    try {
-      await chrome.scripting.updateContentScripts([desiredScript]);
-      return;
-    } catch {
-      await chrome.scripting.unregisterContentScripts({ ids: [ACTIVE_THEME_SCRIPT_ID] });
-    }
-  }
-
-  await chrome.scripting.registerContentScripts([desiredScript]);
+  });
 }
 
 function isNodeSeekUrl(url?: string): boolean {
@@ -164,9 +201,22 @@ export async function getActiveTabStatus(settings: ExtSettings): Promise<GetTabS
   }
 
   if (!settings.enabled) {
+    let mountedThemeId: string | undefined;
+    if (settings.nativeEnhancementsEnabled) {
+      try {
+        const ping: PingTabMessage = { type: 'NS_EXT_PING' };
+        const resp = (await chrome.tabs.sendMessage(activeTab.id, ping)) as
+          | PingTabResponse
+          | undefined;
+        if (resp?.ok) mountedThemeId = resp.themeId;
+      } catch {
+        // Native page not yet refreshed after enabling native enhancements
+      }
+    }
     return {
       status: 'paused',
       activeTabUrl: activeTab.url,
+      mountedThemeId,
       openNodeSeekTabs,
     };
   }

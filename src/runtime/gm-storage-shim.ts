@@ -23,6 +23,7 @@
           to `NS_EXT_TOGGLE_ENABLED` so Side Panel & registered scripts stay aligned.
    ========================================================================== */
 
+import { EXT_ENHANCEMENTS_KEY } from '../shared/ext-enhancements';
 import { EXT_SETTINGS_KEY } from '../shared/ext-settings';
 import {
   CLAUDE_PREFS_STORAGE_KEY,
@@ -57,7 +58,9 @@ function getActiveStoragePrefix(): string {
  * Prevents loading/duplicating other themes' settings, sessions, or large maps.
  */
 function isRelevantStorageKey(key: string): boolean {
-  if (key === EXT_SETTINGS_KEY || key === SHARED_PROFILE_KEY) return true;
+  if (key === EXT_SETTINGS_KEY || key === SHARED_PROFILE_KEY || key === EXT_ENHANCEMENTS_KEY) {
+    return true;
+  }
   if (key.startsWith('ns_ext_shared_')) return true;
   const prefix = getActiveStoragePrefix();
   if (prefix && key.startsWith(`${prefix}_`)) return true;

@@ -36,7 +36,7 @@ jobs:
         working-directory: nodeseek-extension
         run: npm run upstream:list
 
-      - name: Typecheck & Build MV3 Extension
+      - name: Typecheck, Test, Build & MV3 Smoke Verification
         working-directory: nodeseek-extension
         run: npm run verify
 

@@ -1,0 +1,338 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const buildDir = process.env.NS_EXT_TEST_BUILD_DIR;
+assert.ok(buildDir, 'NS_EXT_TEST_BUILD_DIR must be provided by scripts/run-tests.mjs');
+
+const mod = await import(pathToFileURL(join(buildDir, 'ext-enhancements.mjs')).href);
+const syncMod = await import(pathToFileURL(join(buildDir, 'cloud-sync.mjs')).href);
+const tradeMod = await import(pathToFileURL(join(buildDir, 'trade-calc.mjs')).href);
+const mergeMod = await import(pathToFileURL(join(buildDir, 'backup-merge.mjs')).href);
+const radarMod = await import(pathToFileURL(join(buildDir, 'radar-parser.mjs')).href);
+
+test('computeJoinDays calculates registration days accurately across date formats', () => {
+  const now = Date.UTC(2026, 11, 2, 12, 0, 0);
+  // Same day -> 1 day
+  assert.equal(mod.computeJoinDays('2026-12-02T01:00:00Z', now), 1);
+  // Exactly 10 days ago -> 11th day
+  assert.equal(mod.computeJoinDays('2026-11-22T12:00:00Z', now), 11);
+  // Space-separated date string
+  assert.equal(mod.computeJoinDays('2026-11-30 12:00:00', now) >= 2, true);
+  // Epoch seconds
+  const tenDaysAgoSec = Math.floor((now - 10 * 86_400_000) / 1000);
+  assert.equal(mod.computeJoinDays(tenDaysAgoSec, now), 11);
+  // Invalid inputs
+  assert.equal(mod.computeJoinDays('', now), null);
+  assert.equal(mod.computeJoinDays(null, now), null);
+  assert.equal(mod.computeJoinDays('not-a-date', now), null);
+});
+
+test('resolveLevelTier and resolveDaysTier classify levels and 200-day buckets accurately', () => {
+  assert.equal(mod.resolveLevelTier(0), 'lv-0');
+  assert.equal(mod.resolveLevelTier(1), 'lv-0');
+  assert.equal(mod.resolveLevelTier(2), 'lv-2');
+  assert.equal(mod.resolveLevelTier(3), 'lv-2');
+  assert.equal(mod.resolveLevelTier(4), 'lv-4');
+  assert.equal(mod.resolveLevelTier(5), 'lv-4');
+  assert.equal(mod.resolveLevelTier(6), 'lv-6');
+  assert.equal(mod.resolveLevelTier(7), 'lv-7');
+  assert.equal(mod.resolveLevelTier(9), 'lv-7');
+  assert.equal(mod.resolveLevelTier(10), 'lv-10');
+  assert.equal(mod.resolveLevelTier(13), 'lv-10');
+
+  assert.equal(mod.resolveDaysTier(1), 'd-0');
+  assert.equal(mod.resolveDaysTier(199), 'd-0');
+  assert.equal(mod.resolveDaysTier(200), 'd-1');
+  assert.equal(mod.resolveDaysTier(399), 'd-1');
+  assert.equal(mod.resolveDaysTier(400), 'd-2');
+  assert.equal(mod.resolveDaysTier(600), 'd-3');
+  assert.equal(mod.resolveDaysTier(800), 'd-4');
+  assert.equal(mod.resolveDaysTier(1000), 'd-5');
+  assert.equal(mod.resolveDaysTier(1200), 'd-6');
+  assert.equal(mod.resolveDaysTier(1600), 'd-6');
+});
+
+test('keyword highlight compilation and matching supports literal, regex & zero-width guard', () => {
+  const rules = [
+    { id: 'r1', pattern: 'CN2 GIA', target: 'title', color: 'amber', enabled: true },
+    { id: 'r2', pattern: '\\bVPS\\d+\\b', isRegex: true, target: 'both', color: 'sky', enabled: true },
+    { id: 'r3', pattern: 'disabled', target: 'both', color: 'rose', enabled: false },
+    // Zero-width regex should never hang
+    { id: 'r4', pattern: '^', isRegex: true, target: 'both', color: 'violet', enabled: true },
+    // Malformed regex should be ignored safely
+    { id: 'r5', pattern: '[unclosed', isRegex: true, target: 'both', color: 'emerald', enabled: true },
+  ];
+
+  const titleRules = mod.compileHighlightRules(rules, 'title');
+  assert.equal(titleRules.length, 3); // r1, r2, r4
+
+  const contentRules = mod.compileHighlightRules(rules, 'content');
+  assert.equal(contentRules.length, 2); // r2, r4 (r1 is title-only)
+
+  const matches = mod.findHighlightMatches('出瓦工 cn2 gia 和 VPS99 机器', titleRules);
+  assert.equal(matches.length, 2);
+  assert.equal(matches[0].color, 'amber');
+  assert.equal(matches[1].color, 'sky');
+});
+
+test('pinned DM user matching supports dual UID + case-insensitive name & ordering', () => {
+  let list = [];
+  let res = mod.togglePinnedDmUser(list, { uid: 1001, name: 'Alice' });
+  assert.equal(res.pinned, true);
+  list = res.next;
+
+  res = mod.togglePinnedDmUser(list, { name: 'Bob' });
+  assert.equal(res.pinned, true);
+  list = res.next;
+
+  // Bob was pinned most recently so index 0
+  assert.equal(mod.findPinnedDmIndex(list, { name: 'bob' }), 0);
+  assert.equal(mod.findPinnedDmIndex(list, { uid: 1001, name: 'AliceRenamed' }), 1);
+
+  // Move Bob down
+  list = mod.movePinnedDmUser(list, 0, 1);
+  assert.equal(mod.findPinnedDmIndex(list, { uid: 1001, name: 'Alice' }), 0);
+  assert.equal(mod.findPinnedDmIndex(list, { name: 'Bob' }), 1);
+
+  // Unpin Alice by UID
+  res = mod.togglePinnedDmUser(list, { uid: 1001, name: 'Alice' });
+  assert.equal(res.pinned, false);
+  assert.equal(res.next.length, 1);
+});
+
+test('local blocked user helpers deduplicate case-insensitively and remove cleanly', () => {
+  let list = [];
+  list = mod.addBlockedUserName(list, 'Spammer');
+  list = mod.addBlockedUserName(list, 'spammer');
+  list = mod.addBlockedUserName(list, '  OtherUser ');
+  assert.deepEqual(list, ['Spammer', 'OtherUser']);
+  assert.equal(mod.isBlockedUserName(list, 'SPAMMER'), true);
+  list = mod.removeBlockedUserName(list, 'SPAMMER');
+  assert.deepEqual(list, ['OtherUser']);
+});
+
+test('normalizeExtEnhancements sanitizes malformed payloads safely', () => {
+  const norm = mod.normalizeExtEnhancements({
+    showProfileJoinDays: false,
+    keywordHighlights: [
+      { id: 'k1', pattern: '  抽奖  ', color: 'rose', target: 'title' },
+      { id: 'k1', pattern: 'duplicate-id' },
+      { pattern: '   ' },
+      { id: 'k2', pattern: '优惠', color: 'invalid-color', target: 'bad' },
+    ],
+    pinnedDmUsers: [
+      { uid: 42, name: 'Admin' },
+      { uid: 42, name: 'AdminDup' },
+      { name: '' },
+    ],
+  });
+
+  assert.equal(norm.showProfileJoinDays, false);
+  assert.equal(norm.floorQuickBlockEnabled, true);
+  assert.equal(norm.dmPinEnabled, true);
+  assert.equal(norm.keywordHighlights.length, 2);
+  assert.equal(norm.keywordHighlights[0].pattern, '抽奖');
+  assert.equal(norm.keywordHighlights[1].color, 'amber');
+  assert.equal(norm.keywordHighlights[1].target, 'both');
+  assert.equal(norm.pinnedDmUsers.length, 1);
+  assert.equal(norm.pinnedDmUsers[0].uid, 42);
+});
+
+test('user notes helpers support dual UID + name matching, upsert, clear & tone preservation', () => {
+  let notes = [];
+  notes = mod.upsertUserNote(notes, { uid: 777, name: 'SellerA', note: '靠谱出鸡', tone: 'good' });
+  assert.equal(notes.length, 1);
+  assert.equal(mod.findUserNote(notes, { uid: 777, name: 'SellerA_New' })?.note, '靠谱出鸡');
+  assert.equal(mod.findUserNote(notes, { name: 'sellera' })?.tone, 'good');
+
+  // Update existing by name without passing uid preserves original uid
+  notes = mod.upsertUserNote(notes, { name: 'SellerA', note: '历史交易2次', tone: 'info' });
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].uid, 777);
+  assert.equal(notes[0].note, '历史交易2次');
+  assert.equal(notes[0].tone, 'info');
+
+  // Empty note deletes entry
+  notes = mod.upsertUserNote(notes, { name: 'SellerA', note: '   ' });
+  assert.equal(notes.length, 0);
+});
+
+test('cloud sync payload builder enforces per-item byte budget and parses snapshot cleanly', () => {
+  const { payload, totalBytes } = syncMod.buildSyncPayloads({
+    ext: { enabled: true, activeThemeId: 'apple-ui', colorMode: 'dark' },
+    profile: {
+      blockedUsersLocal: Array.from({ length: 5 }, (_, i) => `user_${i}`),
+    },
+    enhancements: {
+      keywordHighlights: [{ id: 'h1', pattern: 'CN2', target: 'title', color: 'sky', enabled: true }],
+      userNotes: [{ uid: 88, name: 'Tester', note: '靠谱', tone: 'good', updatedAt: 1000 }],
+    },
+    updatedAt: 1700000000000,
+  });
+
+  assert.ok(totalBytes > 0 && totalBytes < 20000);
+  const parsed = syncMod.parseSyncSnapshot(payload);
+  assert.equal(parsed.foundCount, 3);
+  assert.equal(parsed.latestUpdatedAt, 1700000000000);
+  assert.equal(parsed.localPatch.ns_ext_enhancements_v1.userNotes[0].note, '靠谱');
+});
+
+test('WebDAV target resolver validates URLs & backup filter strips credentials', () => {
+  const ok = syncMod.resolveWebDavTarget({
+    endpointUrl: 'https://dav.example.com/dav/nodeseek',
+    username: 'u',
+    password: 'secret',
+    filename: 'backup.json',
+  });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.fileUrl, 'https://dav.example.com/dav/nodeseek/backup.json');
+  assert.equal(ok.originPattern, 'https://dav.example.com/*');
+
+  const bad = syncMod.resolveWebDavTarget({
+    endpointUrl: 'ftp://invalid.host/dir',
+    username: '',
+    password: '',
+    filename: 'backup.json',
+  });
+  assert.equal(bad.ok, false);
+
+  const filtered = syncMod.filterBackupExportData({
+    ns_ext_settings_v1: { enabled: true },
+    ns_ext_webdav_v1: { password: 'MUST_NOT_LEAK' },
+    ns_ext_sync_meta_v1: { lastPushAt: 123 },
+    unrelated_key: 1,
+  });
+  assert.ok('ns_ext_settings_v1' in filtered);
+  assert.equal('ns_ext_webdav_v1' in filtered, false);
+  assert.equal('ns_ext_sync_meta_v1' in filtered, false);
+  assert.equal('unrelated_key' in filtered, false);
+});
+
+test('VPS residual value calculator computes exact remaining days, CNY value & markdown', () => {
+  const now = Date.UTC(2026, 11, 2, 0, 0, 0); // 2026-12-02
+  const res = tradeMod.calculateResidualValue({
+    renewalPrice: 100,
+    currency: 'USD',
+    exchangeRate: 7.3,
+    cycle: 'annual',
+    expiryDate: '2027-06-02', // 182 days later
+    premiumCny: 20,
+    nowMs: now,
+  });
+
+  assert.equal(res.ok, true);
+  assert.equal(res.remainingDays, 182);
+  assert.equal(res.renewalCny, 730);
+  // 730 / 365 * 182 = 364.00
+  assert.equal(res.residualValueCny, 364);
+  assert.equal(res.suggestedTotalCny, 384);
+  assert.ok(res.markdownSummary.includes('¥364.00'));
+  assert.ok(res.markdownSummary.includes('¥384.00'));
+
+  const invalid = tradeMod.calculateResidualValue({
+    renewalPrice: -5,
+    currency: 'CNY',
+    cycle: 'monthly',
+    expiryDate: '2027-01-01',
+    nowMs: now,
+  });
+  assert.equal(invalid.ok, false);
+
+  // Reverse mode: compute implied premium & premium rate from asking price
+  const rev = tradeMod.calculateResidualValue({
+    renewalPrice: 100,
+    currency: 'USD',
+    exchangeRate: 7.3,
+    cycle: 'annual',
+    expiryDate: '2027-06-02', // residual = 364.00
+    mode: 'reverse',
+    askingPriceCny: 400.4,
+    nowMs: now,
+  });
+  assert.equal(rev.ok, true);
+  assert.equal(rev.premiumCny, 36.4);
+  assert.equal(rev.premiumRatePct, 10);
+});
+
+test('smart backup merge deduplicates highlights, blocked users, notes & DM pins without loss', () => {
+  const localEnh = mod.normalizeExtEnhancements({
+    keywordHighlights: [{ id: 'a', pattern: 'CN2', target: 'both', color: 'amber', enabled: true }],
+    pinnedDmUsers: [{ uid: 10, name: 'Alice', pinnedAt: 100 }],
+    userNotes: [{ uid: 10, name: 'Alice', note: '旧备注', tone: 'neutral', updatedAt: 100 }],
+  });
+  const incomingEnh = mod.normalizeExtEnhancements({
+    keywordHighlights: [
+      { id: 'b', pattern: 'cn2', target: 'both', color: 'sky', enabled: true }, // dup
+      { id: 'c', pattern: 'DMIT', target: 'title', color: 'rose', enabled: true },
+    ],
+    pinnedDmUsers: [
+      { uid: 10, name: 'Alice', pinnedAt: 200 }, // dup
+      { name: 'Bob', pinnedAt: 300 },
+    ],
+    userNotes: [
+      { name: 'Alice', note: '新靠谱备注', tone: 'good', updatedAt: 500 }, // newer wins, preserves uid
+      { uid: 20, name: 'Charlie', note: '谨慎', tone: 'warn', updatedAt: 200 },
+    ],
+  });
+
+  const merged = mergeMod.mergeExtEnhancements(localEnh, incomingEnh);
+  assert.equal(merged.keywordHighlights.length, 2);
+  assert.equal(merged.pinnedDmUsers.length, 2);
+  assert.equal(merged.userNotes.length, 2);
+  const aliceNote = mod.findUserNote(merged.userNotes, { uid: 10, name: 'Alice' });
+  assert.equal(aliceNote?.note, '新靠谱备注');
+  assert.equal(aliceNote?.uid, 10);
+});
+
+test('NodeSeek RSS XML parser & watchlist matcher support category filter and exclusions', () => {
+  const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>
+  <rss version="2.0"><channel>
+    <item>
+      <title><![CDATA[出 DMIT LAX Pro 传家宝 &amp; 赠邮箱]]></title>
+      <link>https://www.nodeseek.com/post-123456-1</link>
+      <category>交易</category>
+      <pubDate>Wed, 02 Dec 2026 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>已出 DMIT LAX Pro 谢谢大家</title>
+      <link>https://www.nodeseek.com/post-123458-1</link>
+      <category>交易</category>
+    </item>
+    <item>
+      <title>DMIT 线路测评体验分享</title>
+      <link>https://www.nodeseek.com/post-123459-1</link>
+      <category>测评</category>
+    </item>
+    <item>
+      <title>日常水贴聊聊天气</title>
+      <link>https://www.nodeseek.com/post-123457-1</link>
+      <category>日常</category>
+    </item>
+  </channel></rss>`;
+
+  const posts = radarMod.parseNodeSeekRssXml(sampleXml);
+  assert.equal(posts.length, 4);
+  assert.equal(posts[0].postId, 123456);
+  assert.equal(posts[0].category, 'trade');
+  assert.equal(posts[0].title, '出 DMIT LAX Pro 传家宝 & 赠邮箱');
+
+  const rules = [
+    { id: 'w1', pattern: 'dmit', isRegex: false, category: 'trade', excludePattern: '已出|已收', enabled: true },
+    { id: 'w2', pattern: '瓦工', isRegex: false, category: 'all', enabled: true },
+  ];
+  assert.equal(radarMod.matchWatchlistRules(posts[0], rules), 'dmit');
+  assert.equal(radarMod.matchWatchlistRules(posts[1], rules), null); // excluded by 已出
+  assert.equal(radarMod.matchWatchlistRules(posts[2], rules), null); // category mismatch (review != trade)
+  assert.equal(radarMod.matchWatchlistRules(posts[3], rules), null);
+
+  // Dated WebDAV snapshot filename builder
+  const snap = syncMod.buildSnapshotFilename(
+    'nodeseek-backup.json',
+    new Date(Date.UTC(2026, 11, 2, 12, 0, 0))
+  );
+  assert.equal(snap, 'nodeseek-backup.2026-12-02.json');
+});
+
+

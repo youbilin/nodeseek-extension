@@ -1,6 +1,6 @@
 {
   "name": "nodeseek-extension",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Chrome Manifest V3 Extension for the NodeSeek Theme Ecosystem — All-in-one theme switcher with Zero-FOUC document_start injection",
   "type": "module",
@@ -13,9 +13,21 @@
     "upstream:json": "node scripts/discover-upstream.mjs json",
     "dev": "node scripts/dev-watch.mjs",
     "build": "node scripts/build-ext.mjs",
+    "build:firefox": "node scripts/build-ext.mjs --target=firefox",
+    "build:shell": "node scripts/build-ext.mjs --shell-only",
+    "build:sourcemap": "node scripts/build-ext.mjs --sourcemap",
+    "test": "node scripts/run-tests.mjs",
+    "smoke": "node scripts/smoke-ext.mjs",
+    "smoke:firefox": "node scripts/smoke-ext.mjs --target=firefox",
+    "smoke:browser": "node scripts/smoke-ext.mjs --browser",
+    "icons": "node scripts/render-brand-assets.mjs --icons-only",
+    "screenshots": "node scripts/render-brand-assets.mjs --screenshots-only",
+    "screenshots:live": "node scripts/capture-store-screenshots.mjs",
     "typecheck": "node scripts/build-ext.mjs --catalog-only && tsc --noEmit",
     "pack": "node scripts/build-ext.mjs && node scripts/pack-zip.mjs",
-    "verify": "npm run typecheck && npm run build"
+    "pack:firefox": "node scripts/build-ext.mjs --target=firefox && node scripts/pack-zip.mjs --target=firefox",
+    "release": "node scripts/release.mjs",
+    "verify": "npm run typecheck && npm test && npm run build && npm run smoke"
   },
   "dependencies": {
     "preact": "^10.25.4"
