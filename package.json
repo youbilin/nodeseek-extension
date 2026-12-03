@@ -1,6 +1,6 @@
 {
   "name": "nodeseek-extension",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Chrome Manifest V3 Extension for the NodeSeek Theme Ecosystem — All-in-one theme switcher with Zero-FOUC document_start injection",
   "type": "module",

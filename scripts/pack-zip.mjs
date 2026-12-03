@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 /**
  * Packages `dist/` (Chrome/Edge) or `dist-firefox/` (Firefox) into a store-ready
- * zip archive under `release/`. Uses platform-native zip (`Compress-Archive` on
- * Windows, `zip` on Unix) to keep zero extra npm dependencies.
+ * POSIX-compliant zip archive under `release/`.
+ *
+ * On Windows, uses .NET `ZipArchive` with explicit forward-slash (`/`) entry
+ * names (instead of `Compress-Archive`, which writes Windows `\` separators that
+ * can fail Linux-hosted Chrome Web Store / Firefox AMO unpackers).
  *
  * Flags:
  *   --target=chrome|firefox  (default: chrome)
@@ -33,17 +36,29 @@ const zipPath = join(releaseDir, zipName);
 if (existsSync(zipPath)) rmSync(zipPath, { force: true });
 
 if (process.platform === 'win32') {
-  execFileSync(
-    'powershell',
-    [
-      '-NoProfile',
-      '-Command',
-      `Compress-Archive -Path '${distDir}\\*' -DestinationPath '${zipPath}' -Force`,
-    ],
-    { stdio: 'inherit' }
-  );
+  const psScript = `
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$srcRoot = (Resolve-Path '${distDir.replace(/'/g, "''")}').Path
+$zipFile = '${zipPath.replace(/'/g, "''")}'
+$archive = [System.IO.Compression.ZipFile]::Open($zipFile, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+  Get-ChildItem -Path $srcRoot -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($srcRoot.Length).TrimStart('\\', '/') -replace '\\\\', '/'
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+      $archive,
+      $_.FullName,
+      $rel,
+      [System.IO.Compression.CompressionLevel]::Optimal
+    ) | Out-Null
+  }
+} finally {
+  $archive.Dispose()
+}
+`;
+  execFileSync('powershell', ['-NoProfile', '-Command', psScript], { stdio: 'inherit' });
 } else {
   execFileSync('zip', ['-r', '-q', zipPath, '.'], { cwd: distDir, stdio: 'inherit' });
 }
 
-console.log(`[pack-zip] Created release archive (${target}): ${zipPath}`);
+console.log(`[pack-zip] Created POSIX release archive (${target}): ${zipPath}`);

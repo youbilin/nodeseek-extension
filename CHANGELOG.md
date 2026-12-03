@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2.1 (2026-12-03)
+
+- **移除快捷回复短语功能**：精简全 4 套主题与原版增强脚本体积，移除快捷回复栏及侧边栏相关设置项。
+- **修复商店归档路径兼容性**：Windows 打包脚本 `pack-zip.mjs` 改用 `.NET ZipArchive` 写入标准 POSIX `/` 路径分隔符，避免 Chrome Web Store / Firefox AMO 解压校验失败。
+- **更新文档展示截图**：同步更新 `docs/screenshots/` 展示图集（移除旧版快捷回复界面）。
+
 ## v0.2.0 (2026-12-02)
 
 ### Highlights
