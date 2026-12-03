@@ -13,7 +13,7 @@ _Last updated: 2026-12-02_
 ### 2. Local Storage & Optional User-Initiated Sync
 By default, all preferences and assets are stored **strictly locally** inside your browser (`chrome.storage.local`, page `localStorage`, and extension-origin `IndexedDB`):
 - Active theme selection, light/dark mode, and per-theme layout settings
-- Keyword highlight rules, keyword filter rules, local blocked-user lists, user notes/reputation tags, pinned DM contacts, quick-reply snippets, and keyword radar watchlists
+- Keyword highlight rules, keyword filter rules, local blocked-user lists, user notes/reputation tags, pinned DM contacts, and keyword radar watchlists
 - Reading history, read-post markers, reply drafts, and daily check-in status
 - Optional NodeImage API key (if configured by the user) and local lossless custom sticker backups
 
@@ -45,7 +45,7 @@ The Extension is open source under the MIT License. If you have any privacy ques
 ### 2. 本地存储与可选的自主同步
 默认情况下，您的所有偏好与数据均**仅保存在本地浏览器**（`chrome.storage.local`、页面 `localStorage` 与扩展独立 `IndexedDB`）中：
 - 激活主题、深浅色外观与各主题专属布局配置
-- 关键词高亮、关键词屏蔽、本地拉黑名单、用户备注标签、私信置顶列表、快捷回复短语与监控关键词
+- 关键词高亮、关键词屏蔽、本地拉黑名单、用户备注标签、私信置顶列表与监控关键词
 - 已读记录、阅读历史、回复草稿与每日签到状态
 - 可选的 NodeImage 图床 API Key 与本地自定义表情原图备份库
 

@@ -3,7 +3,7 @@
 
    Merges imported or cloud-synced NodeSeek extension configs with local state
    without losing locally added keyword highlights, filters, blocked users,
-   user notes, pinned DM contacts, quick reply snippets, or radar watch rules.
+   user notes, pinned DM contacts, or radar watch rules.
    ========================================================================== */
 
 import {
@@ -16,7 +16,6 @@ import {
   type KeywordHighlightRule,
   type KeywordWatchRule,
   type PinnedDmUser,
-  type QuickReplySnippet,
   type UserNoteEntry,
 } from './ext-enhancements';
 import { EXT_SETTINGS_KEY, normalizeExtSettings } from './ext-settings';
@@ -103,17 +102,7 @@ export function mergeExtEnhancements(
     }
   }
 
-  // 4. Quick reply snippets (dedupe by content)
-  const mergedSnippets: QuickReplySnippet[] = [...local.quickReplySnippets];
-  const seenSnippets = new Set(mergedSnippets.map((s) => s.content.trim()));
-  for (const s of incoming.quickReplySnippets) {
-    if (!seenSnippets.has(s.content.trim())) {
-      seenSnippets.add(s.content.trim());
-      mergedSnippets.push(s);
-    }
-  }
-
-  // 5. Watchlist rules (dedupe by pattern + isRegex)
+  // 4. Watchlist rules (dedupe by pattern + isRegex)
   const mergedWatch: KeywordWatchRule[] = [...local.keywordWatchlist];
   const seenWatch = new Set(
     mergedWatch.map((w) => `${w.pattern.toLowerCase()}|${Boolean(w.isRegex)}`)
@@ -132,7 +121,6 @@ export function mergeExtEnhancements(
     keywordHighlights: mergedHighlights,
     pinnedDmUsers: mergedPinned,
     userNotes: mergedNotes,
-    quickReplySnippets: mergedSnippets,
     keywordWatchlist: mergedWatch,
   });
 }

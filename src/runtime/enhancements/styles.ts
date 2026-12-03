@@ -829,42 +829,7 @@ html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-6"]
   vertical-align: middle;
 }
 
-/* ── 9. Quick Reply Snippets Bar ─────────────────────────────────────────── */
-.ns-ext-qr-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 6px;
-  padding: 2px 0;
-}
-
-.ns-ext-qr-label {
-  font-size: 11px;
-  color: var(--ns-text-tertiary, var(--cc-ink-3, #888));
-  user-select: none;
-}
-
-.ns-ext-qr-chip {
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  background: rgba(148, 163, 184, 0.08);
-  color: var(--ns-text-secondary, var(--cc-ink-2, inherit));
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 11px;
-  font-weight: 550;
-  line-height: 1.4;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
-}
-
-.ns-ext-qr-chip:hover {
-  border-color: var(--ns-accent, var(--cc-accent, #0071e3));
-  background: color-mix(in srgb, var(--ns-accent, var(--cc-accent, #0071e3)) 12%, transparent);
-  color: var(--ns-accent, var(--cc-accent, #0071e3));
-}
-
-/* ── 10. DM Inline Search & Filter Bar ───────────────────────────────────── */
+/* ── 9. DM Inline Search & Filter Bar ────────────────────────────────────── */
 [data-ns-ext-dm-filtered="1"] {
   display: none !important;
 }

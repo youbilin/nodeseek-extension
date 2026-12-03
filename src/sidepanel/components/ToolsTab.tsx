@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
-  DEFAULT_QUICK_REPLY_SNIPPETS,
   validateHighlightPattern,
   type ExtEnhancements,
   type KeywordWatchRule,
-  type QuickReplySnippet,
 } from '../../shared/ext-enhancements';
 import type {
   FetchExchangeRatesResponse,
@@ -221,45 +219,6 @@ export function ToolsTab({
     await chrome.storage.local.set({ [RADAR_HITS_KEY]: [] });
     setRadarHits([]);
     onNotify('已清空监控命中记录', 'info');
-  };
-
-  /* ── 3. Quick Reply Snippets State ──────────────────────────────────────── */
-  const [qrLabel, setQrLabel] = useState('');
-  const [qrShortcut, setQrShortcut] = useState('');
-  const [qrContent, setQrContent] = useState('');
-
-  const addQuickReply = () => {
-    const content = qrContent.trim();
-    if (!content) return;
-    const label = (qrLabel.trim() || content.slice(0, 8)).slice(0, 16);
-    const shortcut = qrShortcut.trim().replace(/^\/+/, '').replace(/\s+/g, '').slice(0, 12).toLowerCase();
-    const item: QuickReplySnippet = {
-      id: `qr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      label,
-      content: content.slice(0, 300),
-      ...(shortcut ? { shortcut } : {}),
-    };
-    onUpdateEnhancements({
-      quickReplyEnabled: true,
-      quickReplySnippets: [...enhancements.quickReplySnippets, item],
-    });
-    setQrLabel('');
-    setQrShortcut('');
-    setQrContent('');
-    onNotify(`已添加快捷短语「${label}」`, 'success');
-  };
-
-  const removeQuickReply = (id: string) => {
-    onUpdateEnhancements({
-      quickReplySnippets: enhancements.quickReplySnippets.filter((s) => s.id !== id),
-    });
-  };
-
-  const restoreDefaultSnippets = () => {
-    onUpdateEnhancements({
-      quickReplySnippets: [...DEFAULT_QUICK_REPLY_SNIPPETS],
-    });
-    onNotify('已恢复默认快捷回复短语', 'success');
   };
 
   const catLabelOf = (id?: string) =>
@@ -576,82 +535,6 @@ export function ToolsTab({
                 </button>
               ))}
             </div>
-          </div>
-        )}
-      </SectionCard>
-
-      {/* 3. Quick Reply Snippets */}
-      <SectionCard
-        title={`快捷回复短语（${enhancements.quickReplySnippets.length} 条）`}
-        subtitle="支持点击短语条插入，或在输入框键入 /短码 + 空格/Tab 秒速展开"
-        action={
-          <button type="button" class="sp-link-sm" onClick={restoreDefaultSnippets}>
-            恢复默认
-          </button>
-        }
-      >
-        <ToggleRow
-          label="启用快捷回复短语条与 /斜杠展开"
-          checked={enhancements.quickReplyEnabled}
-          onChange={(v) => onUpdateEnhancements({ quickReplyEnabled: v })}
-        />
-        <div class="sp-input-row">
-          <input
-            type="text"
-            placeholder="按钮名（分母）"
-            style={{ maxWidth: '96px' }}
-            maxLength={16}
-            value={qrLabel}
-            onInput={(e) => setQrLabel((e.target as HTMLInputElement).value)}
-          />
-          <input
-            type="text"
-            placeholder="/短码 (fm)"
-            style={{ maxWidth: '82px' }}
-            maxLength={12}
-            value={qrShortcut}
-            onInput={(e) => setQrShortcut((e.target as HTMLInputElement).value)}
-          />
-          <input
-            type="text"
-            placeholder="完整回复内容..."
-            maxLength={300}
-            value={qrContent}
-            onInput={(e) => setQrContent((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') addQuickReply();
-            }}
-          />
-          <button
-            type="button"
-            class="sp-btn-primary-sm"
-            disabled={!qrContent.trim()}
-            onClick={addQuickReply}
-          >
-            添加
-          </button>
-        </div>
-        {enhancements.quickReplySnippets.length > 0 && (
-          <div class="sp-rule-list">
-            {enhancements.quickReplySnippets.map((s) => (
-              <div key={s.id} class="sp-rule-item">
-                <div class="sp-rule-main" style={{ cursor: 'default' }}>
-                  <span class="sp-rule-text">
-                    {s.label}
-                    {s.shortcut && <span class="sp-note-pill is-info">/{s.shortcut}</span>}
-                  </span>
-                  <span class="sp-rule-meta">{s.content}</span>
-                </div>
-                <button
-                  type="button"
-                  class="sp-icon-del"
-                  onClick={() => removeQuickReply(s.id)}
-                  title="删除短语"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
           </div>
         )}
       </SectionCard>

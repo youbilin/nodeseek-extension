@@ -527,7 +527,7 @@ export function SidePanelApp() {
             <strong>欢迎使用 NodeSeek Theme Studio（30 秒速览）</strong>
             <span>1. 下方一键切换 4 套主题，或关掉右上总开关仅保留原版轻量增强。</span>
             <span>2. 在 NodeSeek 页面划词右键，可一键添加高亮词、屏蔽词、拉黑或置顶私信。</span>
-            <span>3. 切到「工具」Tab 可用 VPS 剩余价值计算器、快捷短语（支持 /fm 展开）与关键词监控雷达。</span>
+            <span>3. 切到「工具」Tab 可用 VPS 剩余价值计算器与关键词监控雷达。</span>
             <div class="sp-banner-actions" style={{ marginTop: '4px' }}>
               <button
                 type="button"

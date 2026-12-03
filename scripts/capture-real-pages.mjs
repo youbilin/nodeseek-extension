@@ -247,13 +247,6 @@ async function main() {
             { uid: 2048, name: 'NetBenchLab', note: '技术大佬', tone: 'info', updatedAt: Date.now() },
             { uid: 3099, name: 'QuickTrader', note: '谨慎交易', tone: 'warn', updatedAt: Date.now() }
           ],
-          quickReplyEnabled: true,
-          quickReplySnippets: [
-            { id: 'qr_1', label: '分母', shortcut: 'fm', content: '来当分母，祝楼主好运！' },
-            { id: 'qr_2', label: '帮顶', shortcut: 'bd', content: '好鸡帮顶，祝早出！' },
-            { id: 'qr_3', label: '已 PM', shortcut: 'pm', content: '已私信，请查收。' },
-            { id: 'qr_4', label: '绑定', shortcut: 'bind', content: '绑定，路过看看。' }
-          ],
           keywordRadarEnabled: true,
           keywordRadarMinutes: 5,
           keywordWatchlist: [
@@ -454,7 +447,7 @@ async function main() {
       await spClient.screenshot(join(rawDir, tab.file));
     }
 
-    // Scroll Tools tab down to capture Keyword Radar + Quick Reply
+    // Scroll Tools tab down to capture Keyword Radar
     await spClient.evalIn(`(() => {
       const btns = document.querySelectorAll('.sp-tab-btn');
       if (btns[1]) { btns[1].click(); btns[1].blur(); }

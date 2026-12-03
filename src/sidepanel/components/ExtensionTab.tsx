@@ -12,7 +12,6 @@ import {
 } from '../../shared/cloud-sync';
 import {
   DEFAULT_EXT_ENHANCEMENTS,
-  DEFAULT_QUICK_REPLY_SNIPPETS,
   EXT_ENHANCEMENTS_KEY,
 } from '../../shared/ext-enhancements';
 import {
@@ -309,7 +308,6 @@ export function ExtensionTab({
         keywordHighlights: [],
         pinnedDmUsers: [],
         userNotes: [],
-        quickReplySnippets: [...DEFAULT_QUICK_REPLY_SNIPPETS],
         keywordWatchlist: [],
       },
     });

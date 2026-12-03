@@ -62,14 +62,6 @@ export interface UserNoteEntry {
   updatedAt: number;
 }
 
-export interface QuickReplySnippet {
-  id: string;
-  label: string;
-  content: string;
-  /** Optional slash command trigger without leading slash (e.g. "fm" -> type "/fm " to expand). */
-  shortcut?: string;
-}
-
 export interface KeywordWatchRule {
   id: string;
   pattern: string;
@@ -80,13 +72,6 @@ export interface KeywordWatchRule {
   excludePattern?: string;
   enabled: boolean;
 }
-
-export const DEFAULT_QUICK_REPLY_SNIPPETS: readonly QuickReplySnippet[] = [
-  { id: 'qr_1', label: '分母', shortcut: 'fm', content: '来当分母，祝楼主好运！' },
-  { id: 'qr_2', label: '帮顶', shortcut: 'bd', content: '好鸡帮顶，祝早出！' },
-  { id: 'qr_3', label: '已 PM', shortcut: 'pm', content: '已私信，请查收。' },
-  { id: 'qr_4', label: '绑定', shortcut: 'bind', content: '绑定，路过看看。' },
-];
 
 export interface PinnedDmUser {
   /** Peer numeric UID when available (apple-ui / modern-board / tg). */
@@ -121,10 +106,6 @@ export interface ExtEnhancements {
   userNotesEnabled: boolean;
   /** Stored local user notes. */
   userNotes: UserNoteEntry[];
-  /** Show one-click quick-reply snippet chips above reply/DM textareas. */
-  quickReplyEnabled: boolean;
-  /** User-configurable quick-reply snippets. */
-  quickReplySnippets: QuickReplySnippet[];
   /** Optional background keyword radar polling via chrome.alarms + desktop notifications. */
   keywordRadarEnabled: boolean;
   /** Background keyword radar poll interval in minutes (minimum 3 min). */
@@ -146,8 +127,6 @@ export const DEFAULT_EXT_ENHANCEMENTS: ExtEnhancements = {
   pinnedDmUsers: [],
   userNotesEnabled: true,
   userNotes: [],
-  quickReplyEnabled: true,
-  quickReplySnippets: [...DEFAULT_QUICK_REPLY_SNIPPETS],
   keywordRadarEnabled: false,
   keywordRadarMinutes: 5,
   keywordWatchlist: [],
@@ -254,39 +233,6 @@ export function normalizeExtEnhancements(raw: unknown): ExtEnhancements {
     }
   }
 
-  let snippets: QuickReplySnippet[];
-  if (Array.isArray(input.quickReplySnippets)) {
-    snippets = [];
-    const seenSnippetIds = new Set<string>();
-    for (const item of input.quickReplySnippets) {
-      if (!isRecord(item)) continue;
-      const content = typeof item.content === 'string' ? item.content.trim().slice(0, 300) : '';
-      if (!content) continue;
-      const label =
-        typeof item.label === 'string' && item.label.trim()
-          ? item.label.trim().slice(0, 16)
-          : content.slice(0, 10);
-      const id =
-        typeof item.id === 'string' && item.id.trim()
-          ? item.id.trim()
-          : `qr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const rawShortcut =
-        typeof item.shortcut === 'string'
-          ? item.shortcut.trim().replace(/^\/+/, '').replace(/\s+/g, '').slice(0, 12).toLowerCase()
-          : '';
-      if (seenSnippetIds.has(id)) continue;
-      seenSnippetIds.add(id);
-      snippets.push({
-        id,
-        label,
-        content,
-        ...(rawShortcut ? { shortcut: rawShortcut } : {}),
-      });
-    }
-  } else {
-    snippets = [...DEFAULT_QUICK_REPLY_SNIPPETS];
-  }
-
   const watchlist: KeywordWatchRule[] = [];
   if (Array.isArray(input.keywordWatchlist)) {
     const seenWatchIds = new Set<string>();
@@ -364,11 +310,6 @@ export function normalizeExtEnhancements(raw: unknown): ExtEnhancements {
         ? input.userNotesEnabled
         : DEFAULT_EXT_ENHANCEMENTS.userNotesEnabled,
     userNotes: notes,
-    quickReplyEnabled:
-      typeof input.quickReplyEnabled === 'boolean'
-        ? input.quickReplyEnabled
-        : DEFAULT_EXT_ENHANCEMENTS.quickReplyEnabled,
-    quickReplySnippets: snippets,
     keywordRadarEnabled: Boolean(input.keywordRadarEnabled),
     keywordRadarMinutes,
     keywordWatchlist: watchlist,
@@ -397,7 +338,6 @@ export async function resetExtEnhancements(): Promise<ExtEnhancements> {
     keywordHighlights: [],
     pinnedDmUsers: [],
     userNotes: [],
-    quickReplySnippets: [...DEFAULT_QUICK_REPLY_SNIPPETS],
     keywordWatchlist: [],
   };
   await chrome.storage.local.set({ [EXT_ENHANCEMENTS_KEY]: fresh });

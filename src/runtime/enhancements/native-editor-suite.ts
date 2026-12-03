@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Native NodeSeek Editor Suite: Stickers + NodeImage Upload + Quick Replies
+   Native NodeSeek Editor Suite: Stickers + NodeImage Upload
 
    Injects a clean, native-harmonized toolbar right above CodeMirror 5/6 or
    plain `<textarea>` editors when running in Native NodeSeek mode:
@@ -8,7 +8,6 @@
         auto-closes the picker.
      2. NodeImage Upload button + Ctrl+V paste-screenshot auto-upload via
         extension background `NS_EXT_XHR` / `NS_EXT_NODEIMAGE_FETCH_KEY`.
-     3. Quick-reply snippet chips (compatible with CodeMirror + textarea).
    ========================================================================== */
 
 import {
@@ -19,7 +18,6 @@ import {
   themeStickerMarkdown,
   themeStickerPreviewUrl,
 } from '@ns-shared/services/sticker-catalog';
-import type { QuickReplySnippet } from '../../shared/ext-enhancements';
 import type {
   NodeImageFetchKeyResponse,
   ProxyXhrResponse,
@@ -32,8 +30,6 @@ export interface NativeEditorPrefs {
   nodeImageAutoFetchKey: boolean;
   nodeImageFormat: 'markdown' | 'direct';
   enabledThemeStickerGroups: string[];
-  quickReplyEnabled: boolean;
-  quickReplySnippets: QuickReplySnippet[];
 }
 
 interface CustomStickerRecord {
@@ -471,7 +467,7 @@ function findNativeEditorHosts(): HTMLElement[] {
       }
     });
 
-  // Plain visible textareas (DM / quick reply) excluding CodeMirror's hidden textarea & xterm helper
+  // Plain visible textareas (DM / reply) excluding CodeMirror's hidden textarea & xterm helper
   document.querySelectorAll<HTMLTextAreaElement>('textarea').forEach((ta) => {
     if (ta.disabled || ta.readOnly || ta.offsetParent === null) return;
     if (ta.classList.contains('xterm-helper-textarea')) return;
@@ -498,10 +494,6 @@ export function applyNativeEditorSuite(prefs: NativeEditorPrefs): void {
   const hosts = findNativeEditorHosts();
   if (hosts.length === 0) return;
 
-  const snippetSig = prefs.quickReplyEnabled
-    ? prefs.quickReplySnippets.map((s) => `${s.id}:${s.label}:${s.content}`).join('|')
-    : 'off';
-
   for (const host of hosts) {
     const parent = host.parentElement;
     if (!parent) continue;
@@ -517,15 +509,13 @@ export function applyNativeEditorSuite(prefs: NativeEditorPrefs): void {
     const existing = parent.querySelector<HTMLDivElement>(
       `:scope > .${TOOLBAR_CLASS}[data-ns-ext-ed-for="${edId}"]`
     );
-    if (existing && existing.dataset.nsExtSig === snippetSig) {
+    if (existing) {
       continue;
     }
-    existing?.remove();
 
     const bar = document.createElement('div');
     bar.className = TOOLBAR_CLASS;
     bar.dataset.nsExtEdFor = edId;
-    bar.dataset.nsExtSig = snippetSig;
 
     // 1. Sticker Picker button
     const spkBtn = document.createElement('button');
@@ -576,24 +566,6 @@ export function applyNativeEditorSuite(prefs: NativeEditorPrefs): void {
     });
     bar.appendChild(fileInput);
     bar.appendChild(uploadBtn);
-
-    // 3. Quick reply snippet chips
-    if (prefs.quickReplyEnabled && prefs.quickReplySnippets.length > 0) {
-      for (const s of prefs.quickReplySnippets.slice(0, 8)) {
-        const chip = document.createElement('button');
-        chip.type = 'button';
-        chip.className = 'ns-ext-qr-chip';
-        chip.textContent = s.label;
-        chip.title = s.content;
-        chip.addEventListener('mousedown', (e) => e.preventDefault());
-        chip.addEventListener('click', (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          insertTextIntoNativeEditor(host, s.content);
-        });
-        bar.appendChild(chip);
-      }
-    }
 
     host.insertAdjacentElement('beforebegin', bar);
   }

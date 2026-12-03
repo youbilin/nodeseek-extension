@@ -7,7 +7,6 @@
      - Local User Notes & Reputation Tags (trailing end of author row)
      - In-Floor Quick Block User & Folded Replies
      - DM Pinning + Inline Search & Pinned/Unread Filter
-     - Quick Reply Snippets & `/shortcut` Slash Expander
      - Zero-DOM-Mutation Keyword Highlighting + Floating Navigator
      - Claude Code Quote-Reply & Rich HTML Signature Rendering
      - Ad-Block Toggle Coherence (Sponsor strip when adBlockEnabled is OFF)
@@ -38,7 +37,6 @@ import {
   type NativeSharedPrefsSnapshot,
 } from './native-full-suite';
 import { applyNewAccountWarnings } from './new-account-warn';
-import { applyQuickReplyBars } from './quick-reply';
 import { ensureEnhancementStyles } from './styles';
 import { showExtToast } from './toast';
 import { applyProfileJoinDays } from './user-join-days';
@@ -54,9 +52,8 @@ const MASK_FLOOR_BLOCK = 1 << 2;
 const MASK_DM = 1 << 3;
 const MASK_HIGHLIGHT = 1 << 4;
 const MASK_NEW_ACC = 1 << 5;
-const MASK_QUICK_REPLY = 1 << 6;
-const MASK_CLAUDE_FIX = 1 << 7;
-const MASK_NATIVE_AND_AD = 1 << 8;
+const MASK_CLAUDE_FIX = 1 << 6;
+const MASK_NATIVE_AND_AD = 1 << 7;
 const MASK_ALL =
   MASK_JOIN_DAYS |
   MASK_USER_NOTES |
@@ -64,7 +61,6 @@ const MASK_ALL =
   MASK_DM |
   MASK_HIGHLIGHT |
   MASK_NEW_ACC |
-  MASK_QUICK_REPLY |
   MASK_CLAUDE_FIX |
   MASK_NATIVE_AND_AD;
 
@@ -177,12 +173,16 @@ function classifyMutationTarget(target: Node): number {
       MASK_USER_NOTES |
       MASK_NEW_ACC |
       MASK_HIGHLIGHT |
-      MASK_QUICK_REPLY |
       MASK_CLAUDE_FIX
     );
   }
-  if (el.closest('form, .ns-composer, .tg-dm-composer, .ns-claude-code-dm-compose')) {
-    return MASK_QUICK_REPLY;
+  if (el.closest('.ns-composer, .tg-dm-composer, .ns-claude-code-dm-compose')) {
+    return 0;
+  }
+  if (el.closest('form')) {
+    return (window as Window & { __NS_EXT_THEME_ACTIVE__?: boolean }).__NS_EXT_THEME_ACTIVE__
+      ? 0
+      : MASK_NATIVE_AND_AD;
   }
   return MASK_ALL;
 }
@@ -308,8 +308,6 @@ function flushEnhancements(): void {
         nodeImageAutoFetchKey: sharedPrefsState.nodeImageAutoFetchKey,
         nodeImageFormat: sharedPrefsState.nodeImageFormat,
         enabledThemeStickerGroups: sharedPrefsState.enabledThemeStickerGroups,
-        quickReplyEnabled: enhancementsState.quickReplyEnabled,
-        quickReplySnippets: enhancementsState.quickReplySnippets,
       });
     }
 
@@ -358,21 +356,6 @@ function flushEnhancements(): void {
         userNotes: enhancementsState.userNotes,
         onTogglePin: handleTogglePinDm,
         onFilterChanged: () => scheduleApply(MASK_DM, 0),
-      });
-    }
-
-    if (mask & MASK_QUICK_REPLY) {
-      applyQuickReplyBars(
-        enhancementsState.quickReplyEnabled,
-        enhancementsState.quickReplySnippets
-      );
-      applyNativeEditorSuite({
-        nodeImageApiKey: sharedPrefsState.nodeImageApiKey,
-        nodeImageAutoFetchKey: sharedPrefsState.nodeImageAutoFetchKey,
-        nodeImageFormat: sharedPrefsState.nodeImageFormat,
-        enabledThemeStickerGroups: sharedPrefsState.enabledThemeStickerGroups,
-        quickReplyEnabled: enhancementsState.quickReplyEnabled,
-        quickReplySnippets: enhancementsState.quickReplySnippets,
       });
     }
 

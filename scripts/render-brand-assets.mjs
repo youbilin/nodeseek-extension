@@ -344,10 +344,10 @@ function buildSlide04(logoSvg, img) {
 
         <div class="shot-frame">
           <div style="padding:10px 14px;background:#F8FAFC;border-bottom:1px solid #E2E8F0;font-size:12.5px;font-weight:700;color:#0F172A;">
-            工具箱 · 监控雷达 & 快捷回复
+            工具箱 · 关键词监控雷达
           </div>
           <div style="flex:1;overflow:hidden;min-height:0;background:#F5F5F7;">
-            <img class="shot-img-fit-w" src="${img.spToolsRadar}" alt="Keyword Radar & Quick Reply" />
+            <img class="shot-img-fit-w" src="${img.spToolsRadar}" alt="Keyword Radar" />
           </div>
         </div>
 
@@ -358,7 +358,7 @@ function buildSlide04(logoSvg, img) {
               <div style="width:42px;height:42px;">${logoSvg.replace('width="512" height="512"', 'width="42" height="42"')}</div>
             </div>
             <h1 class="headline" style="font-size:34px;">交易区与社区<br><span>高效率工具全家桶</span></h1>
-            <p class="subhead">打开侧边栏「工具」标签页，核算残值、盯守新帖、键盘流快捷回复一步到位。</p>
+            <p class="subhead">打开侧边栏「工具」标签页，核算残值、盯守新帖、交易预警一步到位。</p>
           </div>
 
           <div style="display:flex;flex-direction:column;gap:12px;">
@@ -371,8 +371,8 @@ function buildSlide04(logoSvg, img) {
               <p>可选后台低频监测官方 RSS 新帖，支持限定版块与排除词（如排除「已出|已收」），命中直达帖子。</p>
             </div>
             <div class="feature-card">
-              <h3>快捷短语条 + /斜杠 秒展开</h3>
-              <p>回复与私信框支持一键插入常用短语，或键入 <strong>/fm + 空格/Tab</strong> 瞬间展开为完整回复。</p>
+              <h3>低龄新号预警 & 私信置顶搜索</h3>
+              <p>自动提醒注册天数偏低的新号，支持私信联系人置顶、按备注筛选与划词右键快捷操作。</p>
             </div>
           </div>
         </div>
