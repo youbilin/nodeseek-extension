@@ -11,18 +11,20 @@ import { THEME_FIXES_CSS } from './theme-fixes';
 const STYLE_ATTR = 'data-ns-ext-enhancements';
 
 export const ENHANCEMENT_CSS = `
-/* ── 1. User Profile Joined Days (Attached right next to Level badge) ────── */
+/* ── 1. User Profile Joined Days (Luxury Metallic Nameplate + Supreme Platinum) ── */
 .ns-ext-join-days-pill {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
   gap: 3px;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1.3;
   padding: 1px 7px;
   border-radius: 0 999px 999px 0;
-  background: color-mix(in srgb, currentColor 10%, transparent);
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  background: linear-gradient(135deg, #f8fafc 0%, #e4e9f0 52%, #f1f5f9 100%);
+  border: 1px solid rgba(148, 163, 184, 0.45);
   border-left: none;
   color: inherit;
   font-variant-numeric: tabular-nums;
@@ -35,28 +37,22 @@ export const ENHANCEMENT_CSS = `
   font-size: 11px;
   padding: 1px 7px;
   margin-left: -6px;
-  background: rgba(217, 119, 87, 0.13);
-  border-color: rgba(217, 119, 87, 0.28);
-  color: var(--cc-accent, #d97757);
 }
 
 .ns-ext-join-days-pill.is-standalone {
   border-radius: 999px;
-  border-left: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  border-left: 1px solid rgba(148, 163, 184, 0.45);
   margin-left: 4px;
 }
 
 .ns-ext-join-days-pill.is-inline {
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1.25;
-  padding: 1px 5px;
+  padding: 1px 6px;
   margin-left: 0;
   border-radius: 0 999px 999px 0;
-  background: color-mix(in srgb, currentColor 9%, transparent);
-  border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
   border-left: none;
-  opacity: 0.92;
 }
 
 .ns-user-lv-tag + .ns-ext-join-days-pill.is-inline,
@@ -68,174 +64,167 @@ export const ENHANCEMENT_CSS = `
   margin-left: 0;
 }
 
-/* ── Level Tier Color Palette (Light & Dark) ─────────────────────────────── */
-[data-ns-ext-lv-tier="lv-0"] {
-  background: #f1f5f9 !important;
-  color: #475569 !important;
-  border: 1px solid #cbd5e1 !important;
-}
-[data-ns-ext-lv-tier="lv-2"] {
-  background: #ecfdf5 !important;
-  color: #047857 !important;
-  border: 1px solid #a7f3d0 !important;
-}
-[data-ns-ext-lv-tier="lv-4"] {
-  background: #eff6ff !important;
-  color: #1d4ed8 !important;
-  border: 1px solid #bfdbfe !important;
-}
-[data-ns-ext-lv-tier="lv-6"] {
-  background: #f5f3ff !important;
-  color: #6d28d9 !important;
-  border: 1px solid #ddd6fe !important;
-}
-[data-ns-ext-lv-tier="lv-7"] {
-  background: #fffbeb !important;
-  color: #b45309 !important;
-  border: 1px solid #fde68a !important;
-}
-[data-ns-ext-lv-tier="lv-10"] {
-  background: #fff1f2 !important;
-  color: #be123c !important;
-  border: 1px solid #fecdd3 !important;
+/* ── Progressive Prestige Metallic Palette (Light Mode) ──────────────────── */
+[data-ns-ext-lv-tier],
+[data-ns-ext-days-tier] {
+  position: relative;
+  overflow: hidden;
 }
 
-/* ── Registration Days Color Palette (200-day buckets, Light) ────────────── */
+[data-ns-ext-lv-tier="lv-0"],
 [data-ns-ext-days-tier="d-0"] {
-  background: #f1f5f9 !important;
+  background: linear-gradient(135deg, #f8fafc 0%, #e4e9f0 52%, #f1f5f9 100%) !important;
   color: #475569 !important;
-  border: 1px solid #cbd5e1 !important;
-  border-left: none !important;
+  border: 1px solid rgba(148, 163, 184, 0.45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
+
 [data-ns-ext-days-tier="d-1"] {
-  background: #ecfeff !important;
-  color: #0e7490 !important;
-  border: 1px solid #a5f3fc !important;
-  border-left: none !important;
+  background: linear-gradient(135deg, #ecfeff 0%, #baeef8 50%, #dff9fd 100%) !important;
+  color: #0e5a6d !important;
+  border: 1px solid rgba(6, 182, 212, 0.42) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
+
+[data-ns-ext-lv-tier="lv-2"],
 [data-ns-ext-days-tier="d-2"] {
-  background: #ecfdf5 !important;
-  color: #047857 !important;
-  border: 1px solid #a7f3d0 !important;
-  border-left: none !important;
+  background: linear-gradient(135deg, #ecfdf5 0%, #b4f4d7 48%, #d6fceb 100%) !important;
+  color: #065f46 !important;
+  border: 1px solid rgba(16, 185, 129, 0.44) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 1px 2px rgba(5, 150, 105, 0.09);
 }
+
+[data-ns-ext-lv-tier="lv-4"],
 [data-ns-ext-days-tier="d-3"] {
-  background: #eff6ff !important;
-  color: #1d4ed8 !important;
-  border: 1px solid #bfdbfe !important;
-  border-left: none !important;
+  background: linear-gradient(135deg, #eef5ff 0%, #bdd9ff 46%, #dceaff 78%, #e4e9ff 100%) !important;
+  color: #1e3a8a !important;
+  border: 1px solid rgba(59, 130, 246, 0.45) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 1px 3px rgba(37, 99, 235, 0.12);
 }
+
+[data-ns-ext-lv-tier="lv-6"],
 [data-ns-ext-days-tier="d-4"] {
-  background: #f5f3ff !important;
-  color: #6d28d9 !important;
-  border: 1px solid #ddd6fe !important;
-  border-left: none !important;
+  background: linear-gradient(135deg, #faf5ff 0%, #d8c7fe 44%, #ece0ff 74%, #f5eaff 100%) !important;
+  color: #5b21b6 !important;
+  border: 1px solid rgba(139, 92, 246, 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 4px rgba(109, 40, 217, 0.16);
 }
+
+[data-ns-ext-lv-tier="lv-7"],
 [data-ns-ext-days-tier="d-5"] {
-  background: #fffbeb !important;
-  color: #b45309 !important;
-  border: 1px solid #fde68a !important;
-  border-left: none !important;
+  background: linear-gradient(130deg, #fff9e6 0%, #f8d774 36%, #fff1bf 62%, #eab308 118%) !important;
+  color: #6b3406 !important;
+  border: 1px solid rgba(217, 119, 6, 0.58) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 6px rgba(217, 119, 6, 0.24);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.55);
 }
+
+[data-ns-ext-lv-tier="lv-10"] {
+  background: linear-gradient(125deg, #171c28 0%, #2d3852 28%, #4b5978 48%, #22283a 70%, #3a4460 100%) !important;
+  color: #f8fafc !important;
+  border: 1px solid rgba(203, 213, 225, 0.8) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(15, 23, 42, 0.55), 0 1px 7px rgba(30, 41, 59, 0.32);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.42);
+}
+
 [data-ns-ext-days-tier="d-6"] {
-  background: #fff1f2 !important;
-  color: #be123c !important;
-  border: 1px solid #fecdd3 !important;
+  background: linear-gradient(125deg, #f8fafc 0%, #dbe6f6 24%, #ffffff 46%, #e4dcf8 68%, #cbd8ee 100%) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(100, 116, 139, 0.65) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 -1px 0 rgba(148, 163, 184, 0.42), 0 1px 7px rgba(99, 102, 241, 0.24);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.85);
+}
+
+[data-ns-ext-days-tier] {
   border-left: none !important;
 }
 
-/* ── Dark Mode Palette Overrides (Themes & Native dark-layout) ───────────── */
-html[data-ns-theme="dark"] [data-ns-ext-lv-tier="lv-0"],
-[data-theme="dark"] [data-ns-ext-lv-tier="lv-0"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-lv-tier="lv-0"] {
-  background: rgba(148, 163, 184, 0.16) !important;
+/* ── Dark Mode Progressive Prestige Overrides (Themes & Native dark-layout) ─ */
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) :is([data-ns-ext-lv-tier="lv-0"], [data-ns-ext-days-tier="d-0"]) {
+  background: linear-gradient(135deg, rgba(148, 163, 184, 0.22) 0%, rgba(71, 85, 105, 0.34) 55%, rgba(148, 163, 184, 0.18) 100%) !important;
   color: #cbd5e1 !important;
-  border-color: rgba(148, 163, 184, 0.30) !important;
-}
-html[data-ns-theme="dark"] [data-ns-ext-lv-tier="lv-2"],
-[data-theme="dark"] [data-ns-ext-lv-tier="lv-2"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-lv-tier="lv-2"] {
-  background: rgba(16, 185, 129, 0.18) !important;
-  color: #6ee7b7 !important;
-  border-color: rgba(16, 185, 129, 0.34) !important;
-}
-html[data-ns-theme="dark"] [data-ns-ext-lv-tier="lv-4"],
-[data-theme="dark"] [data-ns-ext-lv-tier="lv-4"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-lv-tier="lv-4"] {
-  background: rgba(59, 130, 246, 0.20) !important;
-  color: #93c5fd !important;
-  border-color: rgba(59, 130, 246, 0.36) !important;
-}
-html[data-ns-theme="dark"] [data-ns-ext-lv-tier="lv-6"],
-[data-theme="dark"] [data-ns-ext-lv-tier="lv-6"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-lv-tier="lv-6"] {
-  background: rgba(139, 92, 246, 0.22) !important;
-  color: #c4b5fd !important;
-  border-color: rgba(139, 92, 246, 0.38) !important;
-}
-html[data-ns-theme="dark"] [data-ns-ext-lv-tier="lv-7"],
-[data-theme="dark"] [data-ns-ext-lv-tier="lv-7"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-lv-tier="lv-7"] {
-  background: rgba(245, 158, 11, 0.22) !important;
-  color: #fcd34d !important;
-  border-color: rgba(245, 158, 11, 0.38) !important;
-}
-html[data-ns-theme="dark"] [data-ns-ext-lv-tier="lv-10"],
-[data-theme="dark"] [data-ns-ext-lv-tier="lv-10"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-lv-tier="lv-10"] {
-  background: rgba(244, 63, 94, 0.22) !important;
-  color: #fda4af !important;
-  border-color: rgba(244, 63, 94, 0.38) !important;
+  border-color: rgba(148, 163, 184, 0.34) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-0"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-0"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-0"] {
-  background: rgba(148, 163, 184, 0.14) !important;
-  color: #cbd5e1 !important;
-  border-color: rgba(148, 163, 184, 0.28) !important;
-}
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-1"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-1"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-1"] {
-  background: rgba(6, 182, 212, 0.18) !important;
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) [data-ns-ext-days-tier="d-1"] {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.28) 0%, rgba(14, 116, 144, 0.36) 52%, rgba(34, 211, 238, 0.24) 100%) !important;
   color: #67e8f9 !important;
-  border-color: rgba(6, 182, 212, 0.34) !important;
+  border-color: rgba(34, 211, 238, 0.42) !important;
+  box-shadow: inset 0 1px 0 rgba(165, 243, 252, 0.18);
 }
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-2"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-2"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-2"] {
-  background: rgba(16, 185, 129, 0.18) !important;
+
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) :is([data-ns-ext-lv-tier="lv-2"], [data-ns-ext-days-tier="d-2"]) {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.3) 0%, rgba(6, 95, 70, 0.4) 52%, rgba(52, 211, 153, 0.26) 100%) !important;
   color: #6ee7b7 !important;
-  border-color: rgba(16, 185, 129, 0.34) !important;
+  border-color: rgba(52, 211, 153, 0.44) !important;
+  box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.2);
 }
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-3"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-3"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-3"] {
-  background: rgba(59, 130, 246, 0.20) !important;
-  color: #93c5fd !important;
-  border-color: rgba(59, 130, 246, 0.36) !important;
+
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) :is([data-ns-ext-lv-tier="lv-4"], [data-ns-ext-days-tier="d-3"]) {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.36) 0%, rgba(30, 64, 175, 0.44) 52%, rgba(99, 102, 241, 0.34) 100%) !important;
+  color: #bfdbfe !important;
+  border-color: rgba(96, 165, 250, 0.5) !important;
+  box-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.22), 0 0 8px rgba(59, 130, 246, 0.16);
 }
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-4"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-4"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-4"] {
-  background: rgba(139, 92, 246, 0.22) !important;
-  color: #c4b5fd !important;
-  border-color: rgba(139, 92, 246, 0.38) !important;
+
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) :is([data-ns-ext-lv-tier="lv-6"], [data-ns-ext-days-tier="d-4"]) {
+  background: linear-gradient(135deg, rgba(139, 92, 246, 0.4) 0%, rgba(76, 29, 149, 0.52) 50%, rgba(192, 132, 252, 0.36) 100%) !important;
+  color: #e9d5ff !important;
+  border-color: rgba(192, 132, 252, 0.56) !important;
+  box-shadow: inset 0 1px 0 rgba(233, 213, 255, 0.24), 0 0 10px rgba(139, 92, 246, 0.22);
 }
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-5"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-5"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-5"] {
-  background: rgba(245, 158, 11, 0.22) !important;
-  color: #fcd34d !important;
-  border-color: rgba(245, 158, 11, 0.38) !important;
+
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) :is([data-ns-ext-lv-tier="lv-7"], [data-ns-ext-days-tier="d-5"]) {
+  background: linear-gradient(128deg, #3b2d0e 0%, #6b4c12 36%, #2b2009 64%, #7c5914 100%) !important;
+  color: #fde68a !important;
+  border-color: rgba(251, 191, 36, 0.68) !important;
+  box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.32), 0 0 10px rgba(245, 158, 11, 0.26);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
-html[data-ns-theme="dark"] [data-ns-ext-days-tier="d-6"],
-[data-theme="dark"] [data-ns-ext-days-tier="d-6"],
-html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-6"] {
-  background: rgba(244, 63, 94, 0.22) !important;
-  color: #fda4af !important;
-  border-color: rgba(244, 63, 94, 0.38) !important;
+
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) :is([data-ns-ext-lv-tier="lv-10"], [data-ns-ext-days-tier="d-6"]) {
+  background: linear-gradient(125deg, #d8e2f0 0%, #ffffff 28%, #c7d4e8 52%, #e2dcfa 76%, #f8fafc 100%) !important;
+  color: #0f172a !important;
+  border-color: rgba(255, 255, 255, 0.88) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -1px 0 rgba(100, 116, 139, 0.45), 0 0 12px rgba(226, 232, 240, 0.38);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.8);
+}
+
+@keyframes nsExtPrestigeGlint {
+  0%, 72%, 100% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  78% { opacity: 0.55; }
+  92% { transform: translateX(220%) skewX(-24deg); opacity: 0; }
+}
+
+:is([data-ns-ext-lv-tier="lv-7"], [data-ns-ext-lv-tier="lv-10"], [data-ns-ext-days-tier="d-5"], [data-ns-ext-days-tier="d-6"])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  pointer-events: none;
+  animation: nsExtPrestigeGlint 5.6s ease-in-out infinite;
+}
+
+.is-low-memory :is([data-ns-ext-lv-tier], [data-ns-ext-days-tier])::after {
+  animation: none !important;
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is([data-ns-ext-lv-tier], [data-ns-ext-days-tier])::after {
+    animation: none !important;
+    display: none !important;
+  }
+}
+
+html[data-ns-ext-hide-join-days="1"] .ns-join-days-tag {
+  display: none !important;
+}
+
+html[data-ns-ext-hide-join-days="1"] .ns-badge-pair.has-days > [data-ns-lv-tier] {
+  border-radius: 999px !important;
 }
 
 [data-ns-ext-lv-joined="inline"] {
@@ -244,17 +233,19 @@ html:not([data-ns-theme="light"]) body.dark-layout [data-ns-ext-days-tier="d-6"]
 }
 
 .ns-ext-native-lv-pill {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
-  margin-left: 4px;
-  padding: 1px 5px;
+  margin-left: 5px;
+  padding: 1px 6px;
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.25;
   border-radius: 999px 0 0 999px;
-  background: rgba(37, 99, 235, 0.12);
-  color: #2563eb;
-  border: 1px solid rgba(37, 99, 235, 0.24);
+  background: linear-gradient(135deg, #eef5ff 0%, #bdd9ff 50%, #dceaff 100%);
+  color: #1e3a8a;
+  border: 1px solid rgba(59, 130, 246, 0.45);
   vertical-align: middle;
 }
 

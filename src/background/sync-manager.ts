@@ -16,11 +16,12 @@ import {
   SYNC_KEY_EXT,
   SYNC_KEY_PROFILE,
   SYNC_META_LOCAL_KEY,
+  SYNC_STICKER_CHUNK_KEYS,
   type WebDavConfig,
 } from '../shared/cloud-sync';
 import { loadExtEnhancements } from '../shared/ext-enhancements';
 import { loadExtSettings } from '../shared/ext-settings';
-import { loadSharedProfile } from '../shared/preferences-store';
+import { loadSharedCustomStickers, loadSharedProfile } from '../shared/preferences-store';
 import type {
   CloudSyncActionResponse,
   FetchExchangeRatesResponse,
@@ -36,7 +37,12 @@ import { syncKeywordRadarAlarm } from './keyword-radar';
 import { broadcastColorModeToNodeSeekTabs, syncRegisteredThemeScript } from './script-manager';
 
 export const WEBDAV_AUTO_BACKUP_ALARM = 'ns-ext-webdav-auto-backup';
-const SYNC_KEYS = [SYNC_KEY_EXT, SYNC_KEY_PROFILE, SYNC_KEY_ENH] as const;
+const SYNC_KEYS: readonly string[] = [
+  SYNC_KEY_EXT,
+  SYNC_KEY_PROFILE,
+  SYNC_KEY_ENH,
+  ...SYNC_STICKER_CHUNK_KEYS,
+];
 
 let suppressLocalEchoUntil = 0;
 let suppressSyncEchoUntil = 0;
@@ -46,22 +52,27 @@ export async function pushToCloudSync(): Promise<CloudSyncActionResponse> {
   if (!chrome.storage?.sync) {
     return { ok: false, message: '当前浏览器环境不支持 chrome.storage.sync' };
   }
-  const [ext, profile, enhancements] = await Promise.all([
+  const [ext, profile, enhancements, customStickers] = await Promise.all([
     loadExtSettings(),
     loadSharedProfile(),
     loadExtEnhancements(),
+    loadSharedCustomStickers(),
   ]);
 
   const updatedAt = Date.now();
-  const { payload, totalBytes, truncated } = buildSyncPayloads({
+  const { payload, staleKeys, totalBytes, truncated } = buildSyncPayloads({
     ext,
     profile,
     enhancements,
+    customStickers,
     updatedAt,
   });
 
   suppressSyncEchoUntil = Date.now() + 2500;
   await chrome.storage.sync.set(payload);
+  if (staleKeys.length > 0) {
+    await chrome.storage.sync.remove(staleKeys).catch(() => {});
+  }
   await chrome.storage.local.set({
     [SYNC_META_LOCAL_KEY]: {
       lastPushAt: updatedAt,
@@ -75,8 +86,8 @@ export async function pushToCloudSync(): Promise<CloudSyncActionResponse> {
     updatedAt,
     bytesUsed: totalBytes,
     message: truncated
-      ? `已同步核心配置至 Chrome 云端（${kb} KB，超出单键配额的部分长列表已精简）`
-      : `已推送核心配置至 Chrome 云端（${kb} KB）`,
+      ? `已同步核心配置与自定义表情至 Chrome 云端（${kb} KB，超出单键配额的部分长列表已精简）`
+      : `已推送核心配置与 ${customStickers.length} 个自定义表情至 Chrome 云端（${kb} KB）`,
   };
 }
 
@@ -150,7 +161,7 @@ export async function handleSyncStorageChanged(
 }
 
 export async function handleWebDavAction(
-  action: 'test' | 'upload' | 'download',
+  action: 'test' | 'upload' | 'download' | 'sync',
   mode: BackupImportMode = 'merge'
 ): Promise<WebDavActionResponse> {
   const config = await loadWebDavConfig();
@@ -185,6 +196,76 @@ export async function handleWebDavAction(
         return { ok: false, message: `鉴权失败 (HTTP ${res.status})，请检查用户名与应用密码` };
       }
       return { ok: false, message: `服务器响应异常 (HTTP ${res.status})` };
+    }
+
+    if (action === 'sync') {
+      // Bi-directional WebDAV sync: pull remote (if exists) -> smart merge local -> upload merged
+      let pulledKeys = 0;
+      const getRes = await fetch(target.fileUrl, {
+        method: 'GET',
+        headers: { ...headers, Accept: 'application/json' },
+      });
+      if (getRes.status === 401 || getRes.status === 403) {
+        return { ok: false, message: `鉴权失败 (HTTP ${getRes.status})，请检查 WebDAV 账号密码` };
+      }
+      if (getRes.ok) {
+        const parsed = (await getRes.json().catch(() => null)) as {
+          data?: Record<string, unknown>;
+        } | null;
+        if (parsed && typeof parsed.data === 'object' && parsed.data && !Array.isArray(parsed.data)) {
+          const localAll = await chrome.storage.local.get(null);
+          const { patch: sanitized, acceptedKeys } = buildBackupStoragePatch(
+            localAll,
+            parsed.data,
+            'merge'
+          );
+          if (acceptedKeys > 0) {
+            pulledKeys = acceptedKeys;
+            suppressLocalEchoUntil = Date.now() + 2500;
+            await chrome.storage.local.set(sanitized);
+            const [nextSettings, nextEnh] = await Promise.all([
+              loadExtSettings(),
+              loadExtEnhancements(),
+            ]);
+            await syncRegisteredThemeScript(nextSettings);
+            await syncBadgeAlarm(nextSettings);
+            await syncKeywordRadarAlarm(nextEnh);
+            await broadcastColorModeToNodeSeekTabs(nextSettings.colorMode);
+          }
+        }
+      } else if (getRes.status !== 404) {
+        return { ok: false, message: `拉取云端失败 (HTTP ${getRes.status})` };
+      }
+
+      const mergedAll = await chrome.storage.local.get(null);
+      const cleanData = filterBackupExportData(mergedAll);
+      const body = JSON.stringify(
+        {
+          schema: 'nodeseek-extension-backup-v2',
+          exportedAt: new Date().toISOString(),
+          data: cleanData,
+        },
+        null,
+        2
+      );
+      const putRes = await fetch(target.fileUrl, {
+        method: 'PUT',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json; charset=utf-8',
+        },
+        body,
+      });
+      if (!putRes.ok) {
+        return { ok: false, message: `上传失败 (HTTP ${putRes.status})，请确认目标目录已存在` };
+      }
+      const now = Date.now();
+      await saveWebDavConfig({ lastUploadAt: now, lastDownloadAt: now });
+      return {
+        ok: true,
+        importedKeys: pulledKeys,
+        message: `双向同步完成（合并 ${pulledKeys} 项并上传 ${(body.length / 1024).toFixed(1)} KB 至 ${config.filename}）`,
+      };
     }
 
     if (action === 'upload') {

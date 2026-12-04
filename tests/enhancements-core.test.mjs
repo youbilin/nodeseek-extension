@@ -335,4 +335,71 @@ test('NodeSeek RSS XML parser & watchlist matcher support category filter and ex
   assert.equal(snap, 'nodeseek-backup.2026-12-02.json');
 });
 
+test('custom stickers chunk into chrome.storage.sync safely, skip local data URLs, and roundtrip', () => {
+  const { payload, staleKeys } = syncMod.buildSyncPayloads({
+    ext: { enabled: true, activeThemeId: 'apple-ui', colorMode: 'auto' },
+    profile: {},
+    enhancements: {},
+    customStickers: [
+      { id: 's1', name: '开心', url: 'https://cdn.nodeimage.com/a.gif', group: '可爱', sha256: 'abc123', addedAt: 100 },
+      { id: 's2', name: '本地图', url: 'data:image/png;base64,iVBORw0KGgo=', localOnly: true, addedAt: 200 },
+      { id: 's3', name: '赞', url: 'https://cdn.nodeimage.com/b.webp', addedAt: 300 },
+    ],
+    updatedAt: 1700000100000,
+  });
+
+  assert.ok(payload.ns_sync_stickers_c0, 'should pack syncable stickers into chunk 0');
+  assert.equal(staleKeys.length, syncMod.SYNC_STICKERS_MAX_CHUNKS - 1);
+
+  const parsed = syncMod.parseSyncSnapshot(payload);
+  assert.equal(parsed.foundCount, 4);
+  const restored = parsed.localPatch.ns_ext_shared_custom_stickers_v1;
+  assert.equal(restored.length, 2);
+  assert.equal(restored[0].name, '开心');
+  assert.equal(restored[0].group, '可爱');
+  assert.equal(restored[1].url, 'https://cdn.nodeimage.com/b.webp');
+});
+
+test('mergeCustomStickers & WebDAV sync token support Chrome <-> Safari cross-device sync', () => {
+  const local = [
+    { id: 'c1', name: 'Chrome表情', url: 'https://cdn.nodeimage.com/1.gif', sha256: 'sha1', hasLocalBackup: true, addedAt: 100 },
+  ];
+  const safariIncoming = [
+    { id: 's1', name: '重复哈希', url: 'https://cdn.nodeimage.com/1-mirror.gif', sha256: 'sha1', addedAt: 150 },
+    { id: 's2', name: 'Safari表情', url: 'https://cdn.nodeimage.com/2.gif', group: '手机', addedAt: 200 },
+  ];
+
+  const merged = mergeMod.mergeCustomStickers(local, safariIncoming);
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].url, 'https://cdn.nodeimage.com/2.gif');
+  assert.equal(merged[1].hasLocalBackup, true);
+
+  // Backup patch merges both extension key and legacy userscript key into ns_ext_shared_custom_stickers_v1
+  const { patch } = mergeMod.buildBackupStoragePatch(
+    { ns_ext_shared_custom_stickers_v1: local },
+    {
+      ns_ext_shared_custom_stickers_v1: safariIncoming,
+      ns_apple_custom_stickers_v1: [
+        { id: 's3', name: '油猴表情', url: 'https://cdn.nodeimage.com/3.png', addedAt: 300 },
+      ],
+    },
+    'merge'
+  );
+  assert.equal(patch.ns_ext_shared_custom_stickers_v1.length, 3);
+
+  // One-paste WebDAV sync token roundtrip (with non-ASCII password/filename)
+  const token = syncMod.encodeWebDavSyncToken({
+    endpointUrl: 'https://dav.jianguoyun.com/dav/nodeseek/',
+    username: 'user@example.com',
+    password: 'app-pass-测试123',
+    filename: 'nodeseek-theme-suite-backup.json',
+  });
+  assert.ok(token.startsWith('nsdav1:'));
+  const decoded = syncMod.decodeWebDavSyncToken(token);
+  assert.equal(decoded?.endpointUrl, 'https://dav.jianguoyun.com/dav/nodeseek/');
+  assert.equal(decoded?.username, 'user@example.com');
+  assert.equal(decoded?.password, 'app-pass-测试123');
+  assert.equal(syncMod.decodeWebDavSyncToken('invalid-token'), null);
+});
+
 

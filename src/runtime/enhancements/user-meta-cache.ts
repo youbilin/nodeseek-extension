@@ -1,9 +1,10 @@
 /* ==========================================================================
-   Shared User Level & Registration Metadata Cache (High-Concurrency + Shared)
+   Shared User Level & Registration Metadata Cache (Rate-Limit-Safe + Shared)
 
-   Shares `window.__NS_EXT_USER_META_MAP__` with `user-badges-bridge.ts` so
-   both level (`rank`, `coin`) and registration days (`days`, `dateStr`) are
-   fetched once per UID with high concurrency (6..8) and zero duplicate calls.
+   Shares `window.__NS_EXT_USER_META_MAP__` and `window.__NS_USER_INFO_INFLIGHT__`
+   with upstream `user-badges.ts` so both level (`rank`, `coin`) and registration
+   days (`days`, `dateStr`) are fetched at most once per UID with polite pacing
+   (concurrency=2, 320ms interval, 12h cache, 429/403/503 circuit breaker).
    ========================================================================== */
 
 import { computeJoinDays, formatJoinDate } from '../../shared/ext-enhancements';
@@ -26,17 +27,29 @@ interface SharedMetaRecord {
   fetchedAt: number;
 }
 
-const JOIN_CACHE_TTL_MS = 6 * 3_600_000;
+const JOIN_CACHE_TTL_MS = 12 * 3_600_000;
 const MAX_JOIN_CACHE = 1200;
-const MAX_CONCURRENT_FETCH = 8;
+const MAX_CONCURRENT_FETCH = 2;
+const MIN_INTERVAL_MS = 320;
 const LS_CACHE_KEY = 'ns_ext_user_meta_cache_v1';
 export const USER_META_SEEDED_EVENT = 'ns-ext:user-meta-seeded';
 
-const inflightUids = new Map<number, Promise<CachedJoinMeta | null>>();
+const inflightPromises = new Map<number, Promise<CachedJoinMeta | null>>();
+const failedCooldownUntil = new Map<number, number>();
 let activeFetches = 0;
+let rateLimitStreak = 0;
+let globalBackoffUntil = 0;
 const waitQueue: Array<() => void> = [];
 let lsLoaded = false;
 let lsPersistTimer: number | null = null;
+
+function getSharedInflightSet(): Set<number> {
+  const w = window as Window & { __NS_USER_INFO_INFLIGHT__?: Set<number> };
+  if (!w.__NS_USER_INFO_INFLIGHT__) {
+    w.__NS_USER_INFO_INFLIGHT__ = new Set();
+  }
+  return w.__NS_USER_INFO_INFLIGHT__;
+}
 
 function getGlobalMetaMap(): Map<number, SharedMetaRecord> {
   const w = window as Window & { __NS_EXT_USER_META_MAP__?: Map<number, SharedMetaRecord> };
@@ -79,11 +92,15 @@ function schedulePersistLs(): void {
     } catch {
       // ignore quota errors
     }
-  }, 900);
+  }, 1000);
+}
+
+function effectiveMaxConcurrency(): number {
+  return rateLimitStreak > 0 ? 1 : MAX_CONCURRENT_FETCH;
 }
 
 function acquireSlot(): Promise<void> {
-  if (activeFetches < MAX_CONCURRENT_FETCH) {
+  if (activeFetches < effectiveMaxConcurrency()) {
     activeFetches += 1;
     return Promise.resolve();
   }
@@ -96,9 +113,13 @@ function acquireSlot(): Promise<void> {
 }
 
 function releaseSlot(): void {
-  activeFetches = Math.max(0, activeFetches - 1);
-  const next = waitQueue.shift();
-  if (next) next();
+  window.setTimeout(() => {
+    activeFetches = Math.max(0, activeFetches - 1);
+    if (activeFetches < effectiveMaxConcurrency()) {
+      const next = waitQueue.shift();
+      if (next) next();
+    }
+  }, rateLimitStreak > 0 ? 750 : MIN_INTERVAL_MS);
 }
 
 export function setJoinMetaCache(uid: number, meta: CachedJoinMeta): void {
@@ -152,17 +173,50 @@ export async function fetchJoinMeta(uid: number): Promise<CachedJoinMeta | null>
   if (!uid || uid <= 0) return null;
   const cached = peekJoinMeta(uid);
   if (cached) return cached;
-  const existing = inflightUids.get(uid);
+
+  const now = Date.now();
+  if (now < globalBackoffUntil) return null;
+  const cd = failedCooldownUntil.get(uid);
+  if (cd && cd > now) return null;
+
+  const existing = inflightPromises.get(uid);
   if (existing) return existing;
+
+  const sharedInflight = getSharedInflightSet();
+  if (sharedInflight.has(uid)) {
+    // Already being fetched by upstream user-badges.ts; wait for USER_META_SEEDED_EVENT instead of double-fetching
+    return null;
+  }
 
   const promise = (async (): Promise<CachedJoinMeta | null> => {
     await acquireSlot();
+    if (Date.now() < globalBackoffUntil || sharedInflight.has(uid)) {
+      releaseSlot();
+      return peekJoinMeta(uid);
+    }
+    sharedInflight.add(uid);
     try {
       const res = await fetch(`/api/account/getInfo/${uid}`, {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
       });
-      if (!res.ok) return null;
+      if (res.status === 429 || res.status === 503 || res.status === 403) {
+        rateLimitStreak = Math.min(4, rateLimitStreak + 1);
+        const backoff = rateLimitStreak === 1 ? 15_000 : rateLimitStreak === 2 ? 30_000 : 60_000;
+        globalBackoffUntil = Math.max(globalBackoffUntil, Date.now() + backoff);
+        failedCooldownUntil.set(uid, Date.now() + 60_000);
+        return null;
+      }
+      if (!res.ok) {
+        failedCooldownUntil.set(uid, Date.now() + 120_000);
+        return null;
+      }
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('json')) {
+        globalBackoffUntil = Math.max(globalBackoffUntil, Date.now() + 30_000);
+        failedCooldownUntil.set(uid, Date.now() + 60_000);
+        return null;
+      }
       const json = (await res.json()) as {
         detail?: { created_at?: string; created_at_str?: string; rank?: number; coin?: number };
         data?: { created_at?: string; created_at_str?: string; rank?: number; coin?: number };
@@ -174,7 +228,12 @@ export async function fetchJoinMeta(uid: number): Promise<CachedJoinMeta | null>
       const profile = json.detail || json.data || json;
       const rawDate = profile.created_at || profile.created_at_str;
       const days = computeJoinDays(rawDate);
-      if (!days) return null;
+      if (!days) {
+        failedCooldownUntil.set(uid, Date.now() + 600_000);
+        return null;
+      }
+      rateLimitStreak = 0;
+      failedCooldownUntil.delete(uid);
       const meta: CachedJoinMeta = {
         days,
         dateStr:
@@ -187,13 +246,15 @@ export async function fetchJoinMeta(uid: number): Promise<CachedJoinMeta | null>
       setJoinMetaCache(uid, meta);
       return meta;
     } catch {
+      failedCooldownUntil.set(uid, Date.now() + 45_000);
       return null;
     } finally {
+      sharedInflight.delete(uid);
       releaseSlot();
-      inflightUids.delete(uid);
+      inflightPromises.delete(uid);
     }
   })();
 
-  inflightUids.set(uid, promise);
+  inflightPromises.set(uid, promise);
   return promise;
 }

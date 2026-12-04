@@ -146,7 +146,7 @@ export interface CloudSyncActionResponse {
 export interface WebDavActionRequestMessage {
   type: 'NS_EXT_WEBDAV_ACTION';
   payload: {
-    action: 'test' | 'upload' | 'download';
+    action: 'test' | 'upload' | 'download' | 'sync';
     mode?: 'merge' | 'overwrite';
   };
 }

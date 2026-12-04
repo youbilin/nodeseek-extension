@@ -8,12 +8,21 @@ import {
 } from '@ns-shared/services/stickers';
 import type { CustomStickerItem } from '@ns-shared/types/nodeseek';
 import {
+  encodeWebDavSyncToken,
+  loadWebDavConfig,
+  resolveWebDavTarget,
+} from '../../shared/cloud-sync';
+import {
   SHARED_CUSTOM_STICKERS_KEY,
   loadSharedCustomStickers,
   saveSharedCustomStickers,
   type SharedProfile,
 } from '../../shared/preferences-store';
-import type { NodeImageFetchKeyResponse } from '../../shared/protocol';
+import type {
+  CloudSyncActionResponse,
+  NodeImageFetchKeyResponse,
+  WebDavActionResponse,
+} from '../../shared/protocol';
 import {
   checkImageUrlAlive,
   exportCustomStickersZip,
@@ -81,6 +90,8 @@ export function StickersTab({
   const [importMode, setImportMode] = useState<BackupImportMode>('repair');
   const [backupProgress, setBackupProgress] = useState('');
   const [backupNotice, setBackupNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
+  const [syncingStickers, setSyncingStickers] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -528,6 +539,66 @@ export function StickersTab({
     onNotify('已清空全部自定义表情与本地原图库', 'info');
   };
 
+  const handleStickerCloudSync = async (target: 'chrome' | 'webdav' | 'token') => {
+    if (syncingStickers) return;
+    setSyncingStickers(true);
+    setSyncMsg(null);
+    try {
+      if (target === 'chrome') {
+        const res = (await chrome.runtime.sendMessage({
+          type: 'NS_EXT_CLOUD_SYNC_PUSH',
+        })) as CloudSyncActionResponse | undefined;
+        const ok = Boolean(res?.ok);
+        const text = res?.message || 'Chrome 云同步无响应';
+        setSyncMsg({ tone: ok ? 'ok' : 'err', text });
+        onNotify(text, ok ? 'success' : 'warn');
+        return;
+      }
+
+      const dav = await loadWebDavConfig();
+      const resolved = resolveWebDavTarget(dav);
+      if (!resolved.ok) {
+        const msg = '请先在「扩展 → WebDAV 云备份」填写坚果云 / Alist 等 WebDAV 信息';
+        setSyncMsg({ tone: 'err', text: msg });
+        onNotify(msg, 'warn');
+        return;
+      }
+
+      if (target === 'token') {
+        await navigator.clipboard.writeText(encodeWebDavSyncToken(dav));
+        const msg = '已复制同步口令！请到手机 Safari 主题「设置 → 表情包 → 跨端同步」粘贴导入';
+        setSyncMsg({ tone: 'ok', text: msg });
+        onNotify('已复制 Safari 同步口令', 'success');
+        return;
+      }
+
+      const hasPerm = await chrome.permissions.contains({ origins: [resolved.originPattern] });
+      if (!hasPerm) {
+        const granted = await chrome.permissions.request({ origins: [resolved.originPattern] });
+        if (!granted) {
+          setSyncMsg({ tone: 'err', text: `未授予 ${resolved.originPattern} 访问权限` });
+          return;
+        }
+      }
+
+      const res = (await chrome.runtime.sendMessage({
+        type: 'NS_EXT_WEBDAV_ACTION',
+        payload: { action: 'sync', mode: 'merge' },
+      })) as WebDavActionResponse | undefined;
+      const ok = Boolean(res?.ok);
+      const text = res?.message || 'WebDAV 同步失败';
+      setSyncMsg({ tone: ok ? 'ok' : 'err', text });
+      if (ok) await refreshStickersAndVault();
+      onNotify(text, ok ? 'success' : 'warn');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '同步操作失败';
+      setSyncMsg({ tone: 'err', text: msg });
+      onNotify(msg, 'warn');
+    } finally {
+      setSyncingStickers(false);
+    }
+  };
+
   const assetBase = chrome.runtime.getURL('').replace(/\/+$/, '');
 
   return (
@@ -883,6 +954,44 @@ export function StickersTab({
                 </div>
               );
             })}
+          </div>
+        )}
+      </SectionCard>
+
+      {/* 3.5 Cross-Device Sticker Sync (Desktop Chrome <-> Mobile Safari) */}
+      <SectionCard
+        title="跨设备同步自定义表情（Chrome ↔ 手机 Safari）"
+        subtitle="Chrome 设备间支持 chrome.storage.sync 自动同步；电脑 Chrome 与手机 Safari 油猴脚本通过同一 WebDAV 文件双向合并同步"
+      >
+        <div class="sp-btn-row">
+          <button
+            type="button"
+            class="sp-btn-primary"
+            disabled={syncingStickers}
+            onClick={() => void handleStickerCloudSync('webdav')}
+          >
+            {syncingStickers ? '同步中…' : 'WebDAV 双向同步'}
+          </button>
+          <button
+            type="button"
+            class="sp-btn-secondary"
+            disabled={syncingStickers}
+            onClick={() => void handleStickerCloudSync('token')}
+          >
+            复制口令给 Safari
+          </button>
+          <button
+            type="button"
+            class="sp-btn-secondary"
+            disabled={syncingStickers}
+            onClick={() => void handleStickerCloudSync('chrome')}
+          >
+            推送 Chrome 云端
+          </button>
+        </div>
+        {syncMsg && (
+          <div class={syncMsg.tone === 'ok' ? 'sp-inline-success' : 'sp-inline-error'}>
+            {syncMsg.text}
           </div>
         )}
       </SectionCard>

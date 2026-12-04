@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { buildBackupStoragePatch, type BackupImportMode } from '../../shared/backup-merge';
 import {
   DEFAULT_WEBDAV_CONFIG,
+  encodeWebDavSyncToken,
   filterBackupExportData,
   loadSyncMetaLocal,
   loadWebDavConfig,
@@ -223,7 +224,7 @@ export function ExtensionTab({
     setWebDav((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleWebDavAction = async (action: 'test' | 'upload' | 'download') => {
+  const handleWebDavAction = async (action: 'test' | 'upload' | 'download' | 'sync') => {
     if (davBusy) return;
     setDavBusy(true);
     setDavNotice(null);
@@ -266,8 +267,12 @@ export function ExtensionTab({
       setDavNotice({ tone: res.ok ? 'ok' : 'err', text: res.message });
       if (res.ok) {
         setWebDav(await loadWebDavConfig());
-        if (action === 'download') {
-          await onReloadAllData('已从 WebDAV 恢复配置并同步后台脚本');
+        if (action === 'download' || action === 'sync') {
+          await onReloadAllData(
+            action === 'sync'
+              ? '已完成 WebDAV 双向同步并实时刷新'
+              : '已从 WebDAV 恢复配置并同步后台脚本'
+          );
         }
         onNotify(res.message, 'success');
       } else {
@@ -279,6 +284,26 @@ export function ExtensionTab({
       onNotify(msg, 'warn');
     } finally {
       setDavBusy(false);
+    }
+  };
+
+  const handleCopySafariToken = async () => {
+    const saved = await saveWebDavConfig(webDav);
+    const target = resolveWebDavTarget(saved);
+    if (!target.ok) {
+      setDavNotice({ tone: 'err', text: target.error });
+      return;
+    }
+    const token = encodeWebDavSyncToken(saved);
+    try {
+      await navigator.clipboard.writeText(token);
+      setDavNotice({
+        tone: 'ok',
+        text: '已复制同步口令（nsdav1:...），在手机 Safari 主题「设置 → 表情包 → 跨端同步」粘贴即可一键打通自定义表情同步',
+      });
+      onNotify('已复制 Safari 同步口令', 'success');
+    } catch {
+      onNotify('复制失败，请检查剪贴板权限', 'warn');
     }
   };
 
@@ -360,7 +385,7 @@ export function ExtensionTab({
 
       <SectionCard
         title="Chrome 账号跨设备同步"
-        subtitle="通过 chrome.storage.sync 同步核心偏好、关键词高亮、屏蔽、备注与私信置顶"
+        subtitle="通过 chrome.storage.sync 自动同步核心偏好、自定义表情包、关键词高亮、屏蔽、备注与私信置顶"
       >
         <ToggleRow
           label="开启自动跨设备云同步"
@@ -481,6 +506,32 @@ export function ExtensionTab({
         <div class="sp-btn-row">
           <button
             type="button"
+            class="sp-btn-primary"
+            disabled={davBusy}
+            onClick={() => void handleWebDavAction('sync')}
+          >
+            {davBusy ? '同步中…' : '双向同步'}
+          </button>
+          <button
+            type="button"
+            class="sp-btn-secondary"
+            disabled={davBusy}
+            onClick={() => void handleWebDavAction('upload')}
+          >
+            仅上传
+          </button>
+          <button
+            type="button"
+            class="sp-btn-secondary"
+            disabled={davBusy}
+            onClick={() => void handleWebDavAction('download')}
+          >
+            仅拉取
+          </button>
+        </div>
+        <div class="sp-btn-row">
+          <button
+            type="button"
             class="sp-btn-secondary"
             disabled={davBusy}
             onClick={() => void handleWebDavAction('test')}
@@ -489,19 +540,11 @@ export function ExtensionTab({
           </button>
           <button
             type="button"
-            class="sp-btn-primary"
-            disabled={davBusy}
-            onClick={() => void handleWebDavAction('upload')}
-          >
-            上传备份
-          </button>
-          <button
-            type="button"
             class="sp-btn-secondary"
-            disabled={davBusy}
-            onClick={() => void handleWebDavAction('download')}
+            disabled={davBusy || !webDav.endpointUrl.trim()}
+            onClick={() => void handleCopySafariToken()}
           >
-            拉取恢复
+            复制口令给手机 Safari
           </button>
         </div>
         {(webDav.lastUploadAt || webDav.lastDownloadAt) && (

@@ -13,6 +13,8 @@
         default install permissions minimal.
    ========================================================================== */
 
+import type { CustomStickerItem } from '@ns-shared/types/nodeseek';
+import { DEFAULT_STICKER_GROUP, normalizeCustomStickerList } from '@ns-shared/services/stickers';
 import {
   EXT_ENHANCEMENTS_KEY,
   normalizeExtEnhancements,
@@ -21,6 +23,7 @@ import {
 import { EXT_SETTINGS_KEY, normalizeExtSettings, type ExtSettings } from './ext-settings';
 import {
   normalizeSharedProfile,
+  SHARED_CUSTOM_STICKERS_KEY,
   SHARED_PROFILE_KEY,
   type SharedProfile,
 } from './preferences-store';
@@ -28,9 +31,16 @@ import {
 export const SYNC_KEY_EXT = 'ns_sync_ext_v1';
 export const SYNC_KEY_PROFILE = 'ns_sync_profile_v1';
 export const SYNC_KEY_ENH = 'ns_sync_enh_v1';
+export const SYNC_KEY_STICKERS_PREFIX = 'ns_sync_stickers_c';
+export const SYNC_STICKERS_MAX_CHUNKS = 8;
+export const SYNC_STICKER_CHUNK_KEYS: readonly string[] = Array.from(
+  { length: SYNC_STICKERS_MAX_CHUNKS },
+  (_, i) => `${SYNC_KEY_STICKERS_PREFIX}${i}`
+);
 export const SYNC_META_LOCAL_KEY = 'ns_ext_sync_meta_v1';
 
 export const WEBDAV_CONFIG_KEY = 'ns_ext_webdav_v1';
+const WEBDAV_SYNC_TOKEN_PREFIX = 'nsdav1:';
 
 /** Conservative per-item byte budget below Chrome's 8192B QUOTA_BYTES_PER_ITEM. */
 export const SYNC_ITEM_BYTE_BUDGET = 7400;
@@ -181,16 +191,86 @@ export function buildBasicAuthHeader(username: string, password: string): string
   return `Basic ${btoa(bin)}`;
 }
 
+function utf8ToBase64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function base64ToUtf8(b64: string): string {
+  const bin = atob(b64.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8').decode(bytes);
+}
+
 /**
- * Packs the 3 core preference objects into sync-quota-safe envelopes.
+ * Encodes WebDAV connection config into a compact one-paste sync token (`nsdav1:...`)
+ * compatible with `nodeseek-ui` pure userscripts on Mobile Safari.
+ */
+export function encodeWebDavSyncToken(config: WebDavConfig): string {
+  const clean = normalizeWebDavConfig(config);
+  return `${WEBDAV_SYNC_TOKEN_PREFIX}${utf8ToBase64(
+    JSON.stringify({
+      e: clean.endpointUrl,
+      u: clean.username,
+      p: clean.password,
+      f: clean.filename,
+    })
+  )}`;
+}
+
+export function decodeWebDavSyncToken(token: string): Partial<WebDavConfig> | null {
+  const trimmed = (token || '').trim();
+  if (!trimmed.startsWith(WEBDAV_SYNC_TOKEN_PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(base64ToUtf8(trimmed.slice(WEBDAV_SYNC_TOKEN_PREFIX.length))) as {
+      e?: string;
+      u?: string;
+      p?: string;
+      f?: string;
+    };
+    if (!parsed || typeof parsed.e !== 'string' || !parsed.e.trim()) return null;
+    return {
+      endpointUrl: parsed.e.trim(),
+      username: typeof parsed.u === 'string' ? parsed.u.trim() : '',
+      password: typeof parsed.p === 'string' ? parsed.p : '',
+      filename:
+        typeof parsed.f === 'string' && parsed.f.trim()
+          ? parsed.f.trim()
+          : DEFAULT_WEBDAV_CONFIG.filename,
+    };
+  } catch {
+    return null;
+  }
+}
+
+interface CompactSyncSticker {
+  i: string;
+  n: string;
+  u: string;
+  g?: string;
+  h?: string;
+  t?: number;
+}
+
+/**
+ * Packs the core preference objects + chunked custom stickers into sync-quota-safe envelopes.
  */
 export function buildSyncPayloads(input: {
   ext: ExtSettings;
   profile: SharedProfile;
   enhancements: ExtEnhancements;
+  customStickers?: CustomStickerItem[];
   updatedAt?: number;
 }): {
   payload: Record<string, SyncEnvelope<unknown>>;
+  staleKeys: string[];
   totalBytes: number;
   truncated: boolean;
 } {
@@ -253,12 +333,62 @@ export function buildSyncPayloads(input: {
     [SYNC_KEY_ENH]: enhEnv,
   };
 
-  const totalBytes =
-    utf8ByteLength(JSON.stringify(extEnv)) +
-    utf8ByteLength(JSON.stringify(profileEnv)) +
-    utf8ByteLength(JSON.stringify(enhEnv));
+  // Pack non-data-URL custom stickers into up to SYNC_STICKERS_MAX_CHUNKS quota-safe chunks
+  const syncableStickers = normalizeCustomStickerList(input.customStickers ?? []).filter(
+    (s) => !s.localOnly && !s.url.startsWith('data:image/')
+  );
+  const usedStickerChunks = new Set<string>();
+  let chunkIdx = 0;
+  let currentChunk: CompactSyncSticker[] = [];
 
-  return { payload, totalBytes, truncated };
+  const flushChunk = () => {
+    if (chunkIdx >= SYNC_STICKERS_MAX_CHUNKS) return;
+    const key = SYNC_STICKER_CHUNK_KEYS[chunkIdx];
+    payload[key] = { v: 1, updatedAt, data: currentChunk };
+    usedStickerChunks.add(key);
+    chunkIdx += 1;
+    currentChunk = [];
+  };
+
+  for (const s of syncableStickers) {
+    const compact: CompactSyncSticker = {
+      i: s.id,
+      n: s.name,
+      u: s.url,
+      ...(s.group && s.group !== DEFAULT_STICKER_GROUP ? { g: s.group } : {}),
+      ...(s.sha256 ? { h: s.sha256 } : {}),
+      ...(s.addedAt ? { t: s.addedAt } : {}),
+    };
+    const probeEnv: SyncEnvelope<CompactSyncSticker[]> = {
+      v: 1,
+      updatedAt,
+      data: [...currentChunk, compact],
+    };
+    if (utf8ByteLength(JSON.stringify(probeEnv)) > SYNC_ITEM_BYTE_BUDGET) {
+      if (currentChunk.length > 0) {
+        flushChunk();
+      }
+      if (chunkIdx >= SYNC_STICKERS_MAX_CHUNKS) {
+        truncated = true;
+        break;
+      }
+      currentChunk.push(compact);
+    } else {
+      currentChunk.push(compact);
+    }
+  }
+  if (currentChunk.length > 0 && chunkIdx < SYNC_STICKERS_MAX_CHUNKS) {
+    flushChunk();
+  }
+
+  const staleKeys = SYNC_STICKER_CHUNK_KEYS.filter((k) => !usedStickerChunks.has(k));
+
+  let totalBytes = 0;
+  for (const env of Object.values(payload)) {
+    totalBytes += utf8ByteLength(JSON.stringify(env));
+  }
+
+  return { payload, staleKeys, totalBytes, truncated };
 }
 
 /**
@@ -296,6 +426,32 @@ export function parseSyncSnapshot(raw: Record<string, unknown>): {
   const enhEnv = readEnv(SYNC_KEY_ENH);
   if (enhEnv) {
     localPatch[EXT_ENHANCEMENTS_KEY] = normalizeExtEnhancements(enhEnv.data);
+    foundCount += 1;
+  }
+
+  const reassembledStickers: CustomStickerItem[] = [];
+  let hasAnyStickerChunk = false;
+  for (const key of SYNC_STICKER_CHUNK_KEYS) {
+    const env = readEnv(key);
+    if (!env || !Array.isArray(env.data)) continue;
+    hasAnyStickerChunk = true;
+    for (const row of env.data) {
+      if (!isRecord(row)) continue;
+      const url = typeof row.u === 'string' ? row.u : typeof row.url === 'string' ? row.url : '';
+      if (!url) continue;
+      reassembledStickers.push({
+        id: typeof row.i === 'string' && row.i ? row.i : typeof row.id === 'string' && row.id ? row.id : `cs-${reassembledStickers.length}`,
+        name: typeof row.n === 'string' && row.n ? row.n : typeof row.name === 'string' && row.name ? row.name : '自定义表情',
+        url,
+        group: typeof row.g === 'string' ? row.g : typeof row.group === 'string' ? row.group : DEFAULT_STICKER_GROUP,
+        ...(typeof row.h === 'string' ? { sha256: row.h } : typeof row.sha256 === 'string' ? { sha256: row.sha256 } : {}),
+        addedAt: typeof row.t === 'number' ? row.t : typeof row.addedAt === 'number' ? row.addedAt : Date.now(),
+        localOnly: false,
+      });
+    }
+  }
+  if (hasAnyStickerChunk) {
+    localPatch[SHARED_CUSTOM_STICKERS_KEY] = normalizeCustomStickerList(reassembledStickers);
     foundCount += 1;
   }
 

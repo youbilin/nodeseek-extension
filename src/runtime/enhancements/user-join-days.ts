@@ -26,6 +26,12 @@ const PILL_CLASS = 'ns-ext-join-days-pill';
 const NATIVE_LV_CLASS = 'ns-ext-native-lv-pill';
 const LV_JOINED_ATTR = 'data-ns-ext-lv-joined';
 const REPLACED_DAYS_ATTR = 'data-ns-ext-replaced-days';
+const HIDE_DAYS_ROOT_ATTR = 'data-ns-ext-hide-join-days';
+
+function hasNativeUpstreamDaysSibling(lvEl: HTMLElement): boolean {
+  const nextSib = lvEl.nextElementSibling as HTMLElement | null;
+  return Boolean(nextSib && nextSib.classList.contains('ns-join-days-tag'));
+}
 
 function extractUidFromUrl(str: string | null | undefined): number | null {
   if (!str) return null;
@@ -90,18 +96,27 @@ function upsertJoinedPill(
 }
 
 /**
- * 1. Attaches level color tier AND registration days (200-day color buckets)
- *    directly to inline Lv tags next to avatars/names across feeds & floors.
+ * 1. Attaches level color tier AND registration days (200-day buckets)
+ *    ONLY inside opened posts / floors (never feed list rows!) when upstream
+ *    has not already rendered its native `.ns-join-days-tag`.
  */
 function enhanceInlineLevelTags(): void {
   const lvTags = document.querySelectorAll<HTMLElement>('.ns-user-lv-tag, .ns-claude-code-lv');
   for (const lvEl of lvTags) {
     applyLevelTierAttr(lvEl);
     if (lvEl.closest('.ns-claude-code-inspector, section[aria-label="用户主页"]')) continue;
+    // Never attach badges on feed/post-list rows (rate-limit safety: only inside opened posts)
+    if (lvEl.closest('.ns-post-row, .wb-thread-row, .tg-chat-row, .ns-claude-code-feed-row')) continue;
+    // Skip if upstream theme already rendered native `.ns-join-days-tag` right beside this Lv tag
+    if (hasNativeUpstreamDaysSibling(lvEl)) {
+      lvEl.nextElementSibling?.nextElementSibling?.classList.contains(PILL_CLASS) &&
+        lvEl.nextElementSibling.nextElementSibling.remove();
+      continue;
+    }
 
-    // Resolve UID from nearest row / avatar / author container
+    // Resolve UID from nearest post/floor author container
     const host = lvEl.closest<HTMLElement>(
-      '[data-author-uid], .ns-author-line, .ns-comment-item, .ns-post-row, .wb-thread-row, .tg-msg-row, .tg-op-author-bar, .tg-chat-row, .ns-claude-code-floor, .ns-claude-code-thread-meta, .ns-claude-code-feed-row'
+      '[data-author-uid], .ns-author-line, .ns-comment-item, .tg-msg-row, .tg-op-author-bar, .ns-claude-code-floor, .ns-claude-code-thread-meta'
     );
     if (!host) continue;
 
@@ -163,6 +178,10 @@ function enhanceSpaceSheet(onAsyncData: () => void): void {
       continue;
     }
 
+    if (hasNativeUpstreamDaysSibling(lvEl)) {
+      continue;
+    }
+
     const cached = peekJoinMeta(uid);
     if (cached) {
       upsertJoinedPill(lvEl, uid, cached, 'sheet');
@@ -202,6 +221,9 @@ function enhanceClaudeCodePeek(onAsyncData: () => void): void {
     const lvEl = container.querySelector<HTMLElement>('.ns-claude-code-lv');
     if (!lvEl) {
       container.querySelectorAll(`.${PILL_CLASS}`).forEach((el) => el.remove());
+      continue;
+    }
+    if (hasNativeUpstreamDaysSibling(lvEl)) {
       continue;
     }
 
@@ -256,9 +278,12 @@ function enhanceNativePages(onAsyncData: () => void): void {
     }
   }
 
-  // Native feed & post floor author links: render compact joined `LvX | N天`
+  // Native post detail floors ONLY (never request or display on feed `.post-list-item` rows!)
+  const isPostPage = /^\/post-\d+/.test(location.pathname);
+  if (!isPostPage) return;
+
   const authorLinks = document.querySelectorAll<HTMLAnchorElement>(
-    '.post-list-item .info-author a[href^="/space/"], .content-item .author-info a.author-name[href^="/space/"], .nsk-content-meta-info .author-info a[href^="/space/"]'
+    '.content-item .author-info a.author-name[href^="/space/"], .nsk-content-meta-info .author-info a[href^="/space/"]'
   );
   const toFetch = new Set<number>();
   for (const a of authorLinks) {
@@ -267,7 +292,7 @@ function enhanceNativePages(onAsyncData: () => void): void {
 
     const cached = peekJoinMeta(uid);
     if (!cached) {
-      if (toFetch.size < 40) toFetch.add(uid);
+      if (toFetch.size < 20) toFetch.add(uid);
       continue;
     }
 
@@ -314,9 +339,11 @@ export function clearProfileJoinDaysEnhancements(): void {
 
 export function applyProfileJoinDays(enabled: boolean, onAsyncData: () => void): void {
   if (!enabled) {
+    document.documentElement?.setAttribute(HIDE_DAYS_ROOT_ATTR, '1');
     clearProfileJoinDaysEnhancements();
     return;
   }
+  document.documentElement?.removeAttribute(HIDE_DAYS_ROOT_ATTR);
   enhanceInlineLevelTags();
   enhanceSpaceSheet(onAsyncData);
   enhanceClaudeCodePeek(onAsyncData);

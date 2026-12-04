@@ -14,7 +14,11 @@ import {
   normalizeExtSettings,
   saveExtSettings,
 } from '../shared/ext-settings';
-import { saveSharedProfile, SHARED_PROFILE_KEY } from '../shared/preferences-store';
+import {
+  saveSharedProfile,
+  SHARED_CUSTOM_STICKERS_KEY,
+  SHARED_PROFILE_KEY,
+} from '../shared/preferences-store';
 import type { ExtRuntimeMessage, SwitchActionResponse } from '../shared/protocol';
 import {
   pollUnreadBadgeNow,
@@ -185,7 +189,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     void syncWebDavBackupAlarm();
   }
 
-  if (changes[EXT_SETTINGS_KEY] || changes[SHARED_PROFILE_KEY] || changes[EXT_ENHANCEMENTS_KEY]) {
+  if (
+    changes[EXT_SETTINGS_KEY] ||
+    changes[SHARED_PROFILE_KEY] ||
+    changes[EXT_ENHANCEMENTS_KEY] ||
+    changes[SHARED_CUSTOM_STICKERS_KEY]
+  ) {
     scheduleAutoCloudSyncPush();
   }
 });

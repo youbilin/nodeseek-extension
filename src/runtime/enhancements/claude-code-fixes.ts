@@ -71,6 +71,11 @@ function ensureClaudeQuoteButtons(): void {
       const actions = floor.querySelector<HTMLElement>('.ns-claude-code-floor-actions');
       if (!actions) return;
       if (actions.querySelector(`.${QUOTE_BTN_CLASS}`)) return;
+      // Skip if upstream theme already rendered a native "引用" button
+      const hasNativeQuote = Array.from(actions.querySelectorAll('button')).some(
+        (b) => (b.textContent || '').trim() === '引用'
+      );
+      if (hasNativeQuote) return;
 
       const author = (
         floor.querySelector('.ns-claude-code-floor-author .ns-claude-code-author-trigger strong')
@@ -109,6 +114,10 @@ function ensureClaudeQuoteButtons(): void {
     );
     if (!replyOpBtn || !replyOpBtn.parentElement) return;
     if (replyOpBtn.parentElement.querySelector(`.${QUOTE_BTN_CLASS}`)) return;
+    const hasNativeOpQuote = Array.from(replyOpBtn.parentElement.querySelectorAll('button')).some(
+      (b) => (b.textContent || '').trim() === '引用主帖'
+    );
+    if (hasNativeOpQuote) return;
 
     const author = (
       body.querySelector('.ns-claude-code-thread-meta .ns-claude-code-author-trigger strong')
