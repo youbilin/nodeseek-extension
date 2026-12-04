@@ -561,7 +561,7 @@ export function SidePanelApp() {
           <div class="sp-whats-new-body">
             <strong>已更新至 v{whatsNew.version}</strong>
             <span>
-              新增主页等级旁天数、关键词高亮与导航、楼中屏蔽、私信置顶/搜索、用户备注、剩余价值计算器与云同步。
+              大版本升级：跨页按需回复树、一键直达评论末页、修复编辑评论时引用/回复误发新楼层、修复全主题快捷上下滑按钮遮挡回帖按钮，以及防限流徽章与跨端表情同步。
             </span>
           </div>
           <button

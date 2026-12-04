@@ -25,6 +25,8 @@ try {
       'backup-merge': resolve(extRoot, 'src/shared/backup-merge.ts'),
       'radar-parser': resolve(extRoot, 'src/shared/radar-parser.ts'),
       'reply-tree': resolve(upstreamRoot, 'shared/utils/reply-tree.ts'),
+      'reply-composer': resolve(upstreamRoot, 'shared/utils/reply-composer.ts'),
+      'post-pagination': resolve(upstreamRoot, 'shared/utils/post-pagination.ts'),
     },
     outdir: tempDir,
     bundle: true,

@@ -430,6 +430,39 @@ function ensureNativePostActionBar(prefs: NativeSharedPrefsSnapshot): void {
     bar.appendChild(onlyOpBtn);
     bar.appendChild(mdBtn);
     bar.appendChild(copyLinkBtn);
+
+    // Quick jump to the last comment page on multi-page native threads
+    const pathMatch = /^\/post-(\d+)-(\d+)/.exec(location.pathname);
+    if (pathMatch) {
+      const pid = pathMatch[1];
+      const curPage = parseInt(pathMatch[2], 10) || 1;
+      let maxPage = curPage;
+      document.querySelectorAll('.nsk-pager .pager-pos, .nsk-pager a[href]').forEach((el) => {
+        const href = el.getAttribute('href') || '';
+        const hm = /\/post-\d+-(\d+)/.exec(href);
+        if (hm) {
+          const n = parseInt(hm[1], 10);
+          if (n > maxPage) maxPage = n;
+        }
+        if (
+          el.classList.contains('pager-pos') &&
+          !el.classList.contains('pager-next') &&
+          !el.classList.contains('pager-prev')
+        ) {
+          const n = parseInt((el.textContent || '').trim(), 10);
+          if (Number.isFinite(n) && n > maxPage) maxPage = n;
+        }
+      });
+      if (maxPage > curPage) {
+        const lastLink = document.createElement('a');
+        lastLink.className = 'ns-ext-native-ed-btn is-primary';
+        lastLink.href = `/post-${pid}-${maxPage}`;
+        lastLink.textContent = `直达末页 (第 ${maxPage} 页) ↓`;
+        lastLink.title = `直接跳转到第 ${maxPage} 页最新评论`;
+        bar.appendChild(lastLink);
+      }
+    }
+
     titleH1.insertAdjacentElement('afterend', bar);
   }
 

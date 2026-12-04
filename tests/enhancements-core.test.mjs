@@ -12,6 +12,8 @@ const tradeMod = await import(pathToFileURL(join(buildDir, 'trade-calc.mjs')).hr
 const mergeMod = await import(pathToFileURL(join(buildDir, 'backup-merge.mjs')).href);
 const radarMod = await import(pathToFileURL(join(buildDir, 'radar-parser.mjs')).href);
 const replyTreeMod = await import(pathToFileURL(join(buildDir, 'reply-tree.mjs')).href);
+const replyComposerMod = await import(pathToFileURL(join(buildDir, 'reply-composer.mjs')).href);
+const paginationMod = await import(pathToFileURL(join(buildDir, 'post-pagination.mjs')).href);
 
 test('computeJoinDays calculates registration days accurately across date formats', () => {
   const now = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -458,5 +460,135 @@ test('reply-tree conservative parser handles quotes, mentions, code blocks, uniq
   const expandedRows = replyTreeMod.flattenReplyTree(tree, { expandedParents: new Set([3, 86]) });
   assert.ok(expandedRows.some((r) => r.kind === 'comment' && r.floorIndex === 87));
 });
+
+test('reply-composer preserves active edit session when quoting or replying to other floors', () => {
+  const postId = 54321;
+
+  // 1. Enter edit mode for comment #5 (commentId=9005)
+  let state = replyComposerMod.applyComposerTarget(
+    { content: 'unsaved reply draft', editSession: null },
+    {
+      mode: 'edit',
+      floorIndex: 5,
+      commentId: 9005,
+      authorName: 'Me',
+      initialMarkdown: '我原来写的评论内容',
+    },
+    postId,
+    10
+  );
+  assert.equal(state.editSession?.commentId, 9005);
+  assert.equal(state.editSession?.floorIndex, 5);
+  assert.equal(state.content, '我原来写的评论内容');
+  assert.equal(state.insertedIntoEditLabel, null);
+
+  // 2. While editing #5, click Quote on #2 -> MUST stay editing #5 (commentId=9005) and insert quote
+  state = replyComposerMod.applyComposerTarget(
+    { content: state.content, editSession: state.editSession },
+    {
+      mode: 'quote',
+      floorIndex: 2,
+      commentId: 9002,
+      authorName: 'Alice',
+      snippet: '二楼原文',
+    },
+    postId,
+    10
+  );
+  assert.equal(state.editSession?.commentId, 9005, 'editSession.commentId must be preserved on quote');
+  assert.equal(state.editSession?.floorIndex, 5);
+  assert.ok(state.content.includes('> @Alice [#2](https://www.nodeseek.com/post-54321-1#2)'));
+  assert.ok(state.content.includes('我原来写的评论内容'));
+  assert.ok(state.insertedIntoEditLabel?.includes('#2'));
+
+  // 3. While still editing #5, click Reply on #3 -> MUST still keep editSession #5 and insert @Bob #3
+  state = replyComposerMod.applyComposerTarget(
+    { content: state.content, editSession: state.editSession },
+    {
+      mode: 'reply',
+      floorIndex: 3,
+      commentId: 9003,
+      authorName: 'Bob',
+    },
+    postId,
+    10
+  );
+  assert.equal(state.editSession?.commentId, 9005, 'editSession.commentId must be preserved on reply');
+  assert.ok(state.content.startsWith('@Bob #3 '));
+
+  // 4. Multi-quote in edit mode (already starts with quote or after reply) and normal reply mode
+  const multiQuote = replyComposerMod.applyComposerTarget(
+    {
+      content: '> @Alice [#2](https://www.nodeseek.com/post-54321-1#2)\n> 原文\n\n回复2楼',
+      editSession: state.editSession,
+    },
+    {
+      mode: 'quote',
+      floorIndex: 14,
+      commentId: 9014,
+      authorName: 'Carol',
+      snippet: '第二页评论',
+    },
+    postId,
+    10
+  );
+  assert.equal(multiQuote.editSession?.commentId, 9005);
+  assert.ok(multiQuote.content.includes('post-54321-2#14'), 'page number should reflect floor #14 on page 2');
+
+  // 5. Normal reply mode (editSession=null) stays null on quote/reply
+  const normal = replyComposerMod.applyComposerTarget(
+    { content: '', editSession: null },
+    { mode: 'quote', floorIndex: 0, commentId: 9000, authorName: 'OP', snippet: '主帖' },
+    postId,
+    10
+  );
+  assert.equal(normal.editSession, null);
+  assert.ok(normal.content.includes('post-54321-1#0'));
+});
+
+test('post-pagination sparse window skips intermediate pages cleanly on last-page & notification jumps', () => {
+  // Normal page 1 of 50
+  assert.equal(paginationMod.getNextUnloadedPage([1], 50), 2);
+  assert.equal(paginationMod.getPrevUnloadedPage([1], 50), null);
+  assert.equal(paginationMod.getCommentPageGap([1], 50), null);
+
+  // Jumped straight to last page [1, 50] of 50:
+  // Downward pagination MUST be null (never auto-load skipped pages 2..49!)
+  assert.equal(paginationMod.getNextUnloadedPage([1, 50], 50), null);
+  assert.equal(paginationMod.getPrevUnloadedPage([1, 50], 50), 49);
+  assert.deepEqual(paginationMod.getCommentPageGap([1, 50], 50), {
+    fromPage: 2,
+    toPage: 49,
+    count: 48,
+    nextUpPage: 49,
+  });
+
+  // Loading one earlier page -> [1, 49, 50]
+  assert.equal(paginationMod.getNextUnloadedPage([1, 49, 50], 50), null);
+  assert.equal(paginationMod.getPrevUnloadedPage([1, 49, 50], 50), 48);
+  assert.deepEqual(paginationMod.getCommentPageGap([1, 49, 50], 50), {
+    fromPage: 2,
+    toPage: 48,
+    count: 47,
+    nextUpPage: 48,
+  });
+
+  // Notification jump to page 25 of 50 -> [1, 25]
+  assert.equal(paginationMod.getNextUnloadedPage([1, 25], 50), 26);
+  assert.equal(paginationMod.getPrevUnloadedPage([1, 25], 50), 24);
+  assert.deepEqual(paginationMod.getCommentPageGap([1, 25], 50), {
+    fromPage: 2,
+    toPage: 24,
+    count: 23,
+    nextUpPage: 24,
+  });
+
+  // Floor boundary check for inline gap placement
+  const gap = paginationMod.getCommentPageGap([1, 50], 50);
+  assert.equal(paginationMod.isFloorAfterGap(10, gap, 10), false);
+  assert.equal(paginationMod.isFloorAfterGap(490, gap, 10), false);
+  assert.equal(paginationMod.isFloorAfterGap(491, gap, 10), true);
+});
+
 
 
