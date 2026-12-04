@@ -495,6 +495,12 @@ export function SharedPrefsTab({
           onChange={(v) => onUpdateEnhancements({ userNotesEnabled: v })}
         />
         <ToggleRow
+          label="帖子回复树 & 跨页引用上下文预览"
+          hint="按需基于当前已加载楼层构建回复树，跨页父楼层点击即加载该页，0 额外后台并发开销"
+          checked={enhancements.replyTreeEnabled}
+          onChange={(v) => onUpdateEnhancements({ replyTreeEnabled: v })}
+        />
+        <ToggleRow
           label="楼中帖子快捷屏蔽用户 & 折叠回复"
           hint="在每个非本人楼层添加「屏蔽」按钮，拉黑后立即折叠该用户楼中发言"
           checked={enhancements.floorQuickBlockEnabled}

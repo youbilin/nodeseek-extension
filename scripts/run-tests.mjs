@@ -18,13 +18,14 @@ const upstreamRoot = resolveUpstreamRoot();
 
 try {
   await esbuild({
-    entryPoints: [
-      resolve(extRoot, 'src/shared/ext-enhancements.ts'),
-      resolve(extRoot, 'src/shared/cloud-sync.ts'),
-      resolve(extRoot, 'src/shared/trade-calc.ts'),
-      resolve(extRoot, 'src/shared/backup-merge.ts'),
-      resolve(extRoot, 'src/shared/radar-parser.ts'),
-    ],
+    entryPoints: {
+      'ext-enhancements': resolve(extRoot, 'src/shared/ext-enhancements.ts'),
+      'cloud-sync': resolve(extRoot, 'src/shared/cloud-sync.ts'),
+      'trade-calc': resolve(extRoot, 'src/shared/trade-calc.ts'),
+      'backup-merge': resolve(extRoot, 'src/shared/backup-merge.ts'),
+      'radar-parser': resolve(extRoot, 'src/shared/radar-parser.ts'),
+      'reply-tree': resolve(upstreamRoot, 'shared/utils/reply-tree.ts'),
+    },
     outdir: tempDir,
     bundle: true,
     format: 'esm',

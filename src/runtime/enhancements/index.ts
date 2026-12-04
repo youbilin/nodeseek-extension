@@ -37,6 +37,7 @@ import {
   type NativeSharedPrefsSnapshot,
 } from './native-full-suite';
 import { applyNewAccountWarnings } from './new-account-warn';
+import { applyReplyTreeEnhancement } from './reply-tree';
 import { ensureEnhancementStyles } from './styles';
 import { showExtToast } from './toast';
 import { applyProfileJoinDays } from './user-join-days';
@@ -54,6 +55,7 @@ const MASK_HIGHLIGHT = 1 << 4;
 const MASK_NEW_ACC = 1 << 5;
 const MASK_CLAUDE_FIX = 1 << 6;
 const MASK_NATIVE_AND_AD = 1 << 7;
+const MASK_REPLY_TREE = 1 << 8;
 const MASK_ALL =
   MASK_JOIN_DAYS |
   MASK_USER_NOTES |
@@ -62,7 +64,8 @@ const MASK_ALL =
   MASK_HIGHLIGHT |
   MASK_NEW_ACC |
   MASK_CLAUDE_FIX |
-  MASK_NATIVE_AND_AD;
+  MASK_NATIVE_AND_AD |
+  MASK_REPLY_TREE;
 
 const DEFAULT_NATIVE_SHARED_PREFS: NativeSharedPrefsSnapshot = {
   adBlockEnabled: true,
@@ -155,7 +158,7 @@ function classifyMutationTarget(target: Node): number {
   if (!el) return MASK_ALL;
   if (
     el.closest(
-      '.ns-ext-toast, .ns-ext-hl-dock, .ns-ext-note-modal-backdrop, .ns-ext-dm-search-bar, .ns-ext-native-restore-bar, .ns-ext-sponsor-strip'
+      '.ns-ext-toast, .ns-ext-hl-dock, .ns-ext-note-modal-backdrop, .ns-ext-dm-search-bar, .ns-ext-native-restore-bar, .ns-ext-sponsor-strip, .ns-ext-rt-bar, .ns-ext-rt-parent-wrap, .ns-ext-rt-branch-wrap'
     )
   ) {
     return 0;
@@ -173,7 +176,8 @@ function classifyMutationTarget(target: Node): number {
       MASK_USER_NOTES |
       MASK_NEW_ACC |
       MASK_HIGHLIGHT |
-      MASK_CLAUDE_FIX
+      MASK_CLAUDE_FIX |
+      MASK_REPLY_TREE
     );
   }
   if (el.closest('.ns-composer, .tg-dm-composer, .ns-claude-code-dm-compose')) {
@@ -313,6 +317,10 @@ function flushEnhancements(): void {
 
     if (mask & MASK_CLAUDE_FIX) {
       applyClaudeCodeFixes();
+    }
+
+    if (mask & MASK_REPLY_TREE) {
+      applyReplyTreeEnhancement(enhancementsState.replyTreeEnabled);
     }
 
     if (mask & MASK_JOIN_DAYS) {

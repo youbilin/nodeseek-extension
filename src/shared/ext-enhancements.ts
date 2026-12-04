@@ -102,6 +102,8 @@ export interface ExtEnhancements {
   dmSearchEnabled: boolean;
   /** Ordered list of pinned DM peers (index 0 appears first). */
   pinnedDmUsers: PinnedDmUser[];
+  /** Enable cross-page reply tree view & lazy parent preview across themes and native posts. */
+  replyTreeEnabled: boolean;
   /** Enable local user notes & trade reputation badges across profiles, feeds & floors. */
   userNotesEnabled: boolean;
   /** Stored local user notes. */
@@ -125,6 +127,7 @@ export const DEFAULT_EXT_ENHANCEMENTS: ExtEnhancements = {
   dmPinEnabled: true,
   dmSearchEnabled: true,
   pinnedDmUsers: [],
+  replyTreeEnabled: true,
   userNotesEnabled: true,
   userNotes: [],
   keywordRadarEnabled: false,
@@ -305,6 +308,10 @@ export function normalizeExtEnhancements(raw: unknown): ExtEnhancements {
         ? input.dmSearchEnabled
         : DEFAULT_EXT_ENHANCEMENTS.dmSearchEnabled,
     pinnedDmUsers: pinned,
+    replyTreeEnabled:
+      typeof input.replyTreeEnabled === 'boolean'
+        ? input.replyTreeEnabled
+        : DEFAULT_EXT_ENHANCEMENTS.replyTreeEnabled,
     userNotesEnabled:
       typeof input.userNotesEnabled === 'boolean'
         ? input.userNotesEnabled

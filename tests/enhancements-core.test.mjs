@@ -11,6 +11,7 @@ const syncMod = await import(pathToFileURL(join(buildDir, 'cloud-sync.mjs')).hre
 const tradeMod = await import(pathToFileURL(join(buildDir, 'trade-calc.mjs')).href);
 const mergeMod = await import(pathToFileURL(join(buildDir, 'backup-merge.mjs')).href);
 const radarMod = await import(pathToFileURL(join(buildDir, 'radar-parser.mjs')).href);
+const replyTreeMod = await import(pathToFileURL(join(buildDir, 'reply-tree.mjs')).href);
 
 test('computeJoinDays calculates registration days accurately across date formats', () => {
   const now = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -400,6 +401,62 @@ test('mergeCustomStickers & WebDAV sync token support Chrome <-> Safari cross-de
   assert.equal(decoded?.username, 'user@example.com');
   assert.equal(decoded?.password, 'app-pass-测试123');
   assert.equal(syncMod.decodeWebDavSyncToken('invalid-token'), null);
+});
+
+test('reply-tree conservative parser handles quotes, mentions, code blocks, unique-@ & cross-page parents', () => {
+  const postId = 88888;
+  // 1. Code block `#1` must NOT false-match
+  const codeHint = replyTreeMod.extractReplyHintFromText('```css\ncolor: #123;\n```\n正常回复', '', postId, 5);
+  assert.equal(codeHint.explicitFloor, null);
+
+  // 2. Self-floor or future-floor reference must be rejected (no cycles)
+  const selfHint = replyTreeMod.extractReplyHintFromText('@alice #5 自己', '', postId, 5);
+  assert.equal(selfHint.explicitFloor, null);
+  const futureHint = replyTreeMod.extractReplyHintFromText('@alice #99 未来', '', postId, 5);
+  assert.equal(futureHint.explicitFloor, null);
+
+  // 3. Build cross-page tree with conservative bare-@ rules
+  const comments = [
+    { commentId: 101, floorIndex: 1, posterName: 'Alice', markdown: '一楼首发' },
+    { commentId: 102, floorIndex: 2, posterName: 'Bob', markdown: '> @Alice [#1](https://www.nodeseek.com/post-88888-1#1)\n> 一楼首发\n\n赞同！' },
+    { commentId: 103, floorIndex: 3, posterName: 'Alice', markdown: '@Bob #2 谢谢' },
+    // Bare @Alice should NOT link because Alice spoke TWICE earlier (#1 and #3) — conservative mode!
+    { commentId: 104, floorIndex: 4, posterName: 'Charlie', markdown: '@Alice 请问哪家？' },
+    // Bare @Charlie SHOULD link because Charlie spoke EXACTLY ONCE earlier (#4)
+    { commentId: 105, floorIndex: 5, posterName: 'Dave', markdown: '@Charlie 是这家' },
+    // Cross-page reply on page 9 referencing unloaded floor #12 on page 2
+    { commentId: 185, floorIndex: 85, posterName: 'Eve', markdown: '> @Frank [#12](https://www.nodeseek.com/post-88888-2#12)\n\n第2页的方案可行' },
+    // Deep reply chain to verify visualDepth clamping (max 3)
+    { commentId: 186, floorIndex: 86, posterName: 'G', markdown: '@Alice #3 第四层' },
+    { commentId: 187, floorIndex: 87, posterName: 'H', markdown: '@G #86 第五层' },
+  ];
+
+  const tree = replyTreeMod.buildReplyTree(comments, { postId, commentsPerPage: 10 });
+  assert.equal(tree.nodes.get(2)?.parentFloor, 1);
+  assert.equal(tree.nodes.get(3)?.parentFloor, 2);
+  assert.equal(tree.nodes.get(4)?.parentFloor, null, 'ambiguous bare @Alice must stay root in conservative mode');
+  assert.equal(tree.nodes.get(5)?.parentFloor, 4, 'unique bare @Charlie should link to #4');
+
+  // Cross-page missing parent check (Scheme A)
+  const cross = tree.nodes.get(85);
+  assert.equal(cross?.parentFloor, 12);
+  assert.equal(cross?.parentLoaded, false);
+  assert.equal(cross?.missingParentPage, 2);
+  assert.equal(tree.crossPageMissingCount, 1);
+
+  // Visual depth clamping <= 3
+  assert.equal(tree.nodes.get(87)?.depth, 4);
+  assert.equal(tree.nodes.get(87)?.visualDepth, 3);
+
+  // Descendant count aggregation (#1 -> #2 -> #3 -> #86 -> #87 = 4 descendants)
+  assert.equal(tree.nodes.get(1)?.descendantCount, 4);
+
+  // Flattening collapses deep sub-branch (#3 at depth 2) until expanded
+  const collapsedRows = replyTreeMod.flattenReplyTree(tree);
+  assert.ok(collapsedRows.some((r) => r.kind === 'collapsed' && r.parentFloor === 3));
+
+  const expandedRows = replyTreeMod.flattenReplyTree(tree, { expandedParents: new Set([3, 86]) });
+  assert.ok(expandedRows.some((r) => r.kind === 'comment' && r.floorIndex === 87));
 });
 
 

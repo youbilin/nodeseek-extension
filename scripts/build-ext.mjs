@@ -44,7 +44,7 @@ function getOutDir(target) {
 /** Bundle size budgets in kilobytes (warn / hard fail). */
 const SIZE_BUDGETS_KB = {
   background: { warn: 80, fail: 160 },
-  enhancements: { warn: 135, fail: 180 },
+  enhancements: { warn: 150, fail: 195 },
   theme: { warn: 550, fail: 800 },
 };
 

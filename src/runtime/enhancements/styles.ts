@@ -1236,6 +1236,190 @@ body.dark-layout .ns-ext-native-spk-pop {
   font-size: 12px;
   color: #64748b;
 }
+
+/* ── 13. Native NodeSeek Reply Tree & Cross-Page Lazy Context Preview ─────── */
+html[data-ns-ext-hide-reply-tree="1"] .ns-rt-toggle,
+html[data-ns-ext-hide-reply-tree="1"] .ns-rt-parent-wrap,
+html[data-ns-ext-hide-reply-tree="1"] .ns-rt-branch-wrap {
+  display: none !important;
+}
+
+.ns-ext-rt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 10px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 12px;
+  color: #475569;
+}
+
+body.dark-layout .ns-ext-rt-bar {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+
+.ns-ext-rt-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.16);
+}
+
+.ns-ext-rt-toggle-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ns-ext-rt-toggle-btn.is-active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+[data-ns-ext-rt-list="1"] {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+[data-ns-ext-rt-depth="1"] {
+  margin-left: 22px !important;
+  border-left: 2.5px solid rgba(37, 99, 235, 0.42) !important;
+  padding-left: 12px !important;
+}
+
+[data-ns-ext-rt-depth="2"] {
+  margin-left: 42px !important;
+  border-left: 2.5px solid rgba(37, 99, 235, 0.3) !important;
+  padding-left: 12px !important;
+}
+
+[data-ns-ext-rt-depth="3"] {
+  margin-left: 58px !important;
+  border-left: 2px dashed rgba(37, 99, 235, 0.28) !important;
+  padding-left: 12px !important;
+}
+
+.ns-ext-rt-parent-wrap {
+  margin: 4px 0 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ns-ext-rt-parent-btn {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-left: 2.5px solid #2563eb;
+  background: rgba(37, 99, 235, 0.06);
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.dark-layout .ns-ext-rt-parent-btn {
+  background: rgba(59, 130, 246, 0.12);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.24);
+  border-left-color: #60a5fa;
+}
+
+.ns-ext-rt-parent-btn.is-missing {
+  border-left-style: dashed;
+}
+
+.ns-ext-rt-preview-box {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: rgba(148, 163, 184, 0.08);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.ns-ext-rt-preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+}
+
+.ns-ext-rt-preview-link {
+  color: #2563eb;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ns-ext-rt-branch-wrap {
+  margin: 8px 0 4px;
+}
+
+.ns-ext-rt-branch-pill {
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  background: rgba(37, 99, 235, 0.08);
+  color: #2563eb;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.dark-layout .ns-ext-rt-branch-pill {
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.35);
+}
+
+.ns-ext-rt-branch-list {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(37, 99, 235, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ns-ext-rt-branch-item {
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  background: transparent;
+  color: inherit;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ns-ext-rt-branch-item[data-rt-rel="2"] { margin-left: 12px; }
+.ns-ext-rt-branch-item[data-rt-rel="3"] { margin-left: 24px; }
 `;
 
 export function ensureEnhancementStyles(): void {
