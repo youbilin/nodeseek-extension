@@ -24,6 +24,7 @@ export const DEFAULT_UPSTREAM_CONNECT = [
   'api.nodeimage.com',
   'www.nodeimage.com',
   'nodeimage.com',
+  'nsrule.bulo.top',
 ];
 
 export const FALLBACK_EXCLUDED_PATHS = [

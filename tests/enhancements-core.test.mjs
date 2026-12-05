@@ -601,6 +601,28 @@ test('ruling helpers format moderation actions, partition exact user matches & b
     [{ key: 'trade', cn_text: '交易' }]
   );
   assert.deepEqual(actions, ['因「灌水刷屏」被 -5 鸡腿', '移动至「交易」版块', '锁定帖子', '禁言 3 天']);
+
+  // 管理记录 modal calls formatRulingAction without a category list — still Chinese.
+  assert.deepEqual(
+    rulingMod.formatRulingAction(JSON.stringify({ postSummary: { category: 'trade' } })),
+    ['移动至「交易」版块']
+  );
+  assert.deepEqual(
+    rulingMod.formatRulingAction(JSON.stringify({ postSummary: { category: 'photo-share', locked: false } })),
+    ['移动至「贴图」版块', '解锁帖子']
+  );
+  assert.deepEqual(
+    rulingMod.formatRulingAction(JSON.stringify({ postSummary: { category: 'life' } }), [
+      { key: 'trade', cn_text: '交易' },
+    ]),
+    ['移动至「生活」版块']
+  );
+  assert.deepEqual(
+    rulingMod.formatRulingAction(JSON.stringify({ postSummary: { category: 'trade' } }), [
+      { key: 'trade', cn_text: '闲置交易' },
+    ]),
+    ['移动至「闲置交易」版块']
+  );
   assert.equal(rulingMod.isWarningRulingLine(actions[0]), true);
   assert.equal(rulingMod.isWarningRulingLine(actions[1]), false);
   assert.equal(rulingMod.isWarningRulingLine(actions[2]), true);
@@ -617,6 +639,20 @@ test('ruling helpers format moderation actions, partition exact user matches & b
 
   assert.equal(rulingMod.buildRulingPostHref({ post_id: 900, floor_index: 0 }), '/post-900-1');
   assert.equal(rulingMod.buildRulingPostHref({ post_id: 901, floor_index: 15 }), '/post-901-2#15');
+
+  // Non-admin search-block detection, deduplicated merge & local query matching
+  assert.equal(rulingMod.isSearchNotAllowedMessage('not allowed to search'), true);
+  assert.equal(rulingMod.isSearchNotAllowedMessage('Forbidden: Not Allowed To Search'), true);
+  assert.equal(rulingMod.isSearchNotAllowedMessage('请先登录'), false);
+
+  const merged = rulingMod.mergeRulingItems(
+    [items[0], items[1]],
+    [items[1], items[2]]
+  );
+  assert.deepEqual(merged.map((x) => x.id), [3, 2, 1]);
+  assert.equal(rulingMod.matchesRulingQuery(items[1], 'alice2'), true);
+  assert.equal(rulingMod.matchesRulingQuery(items[1], '#2'), true);
+  assert.equal(rulingMod.matchesRulingQuery(items[1], 'nobody'), false);
 });
 
 

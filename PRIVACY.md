@@ -25,6 +25,7 @@ By default, all preferences and assets are stored **strictly locally** inside yo
 The Extension communicates **only** with services required for user-initiated features:
 - `https://www.nodeseek.com` & `https://nodeseek.com`: Renders the selected theme UI or lightweight native enhancements, fetches user registration metadata on demand, and (only if explicitly enabled by the user) polls official unread counts or `/rss.xml` for desktop keyword alerts (`notifications`). Authentication pages (`/signIn.html`, `/register.html`, etc.) are explicitly excluded from script injection.
 - `https://api.nodeimage.com` & `https://*.nodeimage.com`: NodeSeek's official companion image host, contacted **only** when the user manually uploads/pastes an image or clicks to verify/fetch their NodeImage API key.
+- Read-only public moderation ruling index service (`nsrule.bulo.top`): Contacted **only** on demand when the user explicitly clicks the "管理记录" button or searches moderation logs; sends only the queried public UID/username/keyword with **zero** cookies or credentials (`credentials: 'omit'`).
 - `https://open.er-api.com` (opt-in dynamic permission): Contacted **only** if the user manually clicks "Refresh Reference FX Rates" inside the VPS residual value calculator and approves the browser permission prompt. Never contacted automatically.
 - `contextMenus`: Scoped strictly to `nodeseek.com` pages (`documentUrlPatterns`) to add right-click selection shortcuts.
 
@@ -56,6 +57,7 @@ The Extension is open source under the MIT License. If you have any privacy ques
 ### 3. 权限与网络请求边界
 - `nodeseek.com` / `www.nodeseek.com`：用于渲染所选主题或原版轻量增强功能，以及在您**主动开启**「后台未读角标」或「关键词监控雷达」后低频查询官方未读接口或 `/rss.xml` 并推送桌面通知（`notifications`）。登录、注册及安全验证页面已强制排除、零注入。
 - `nodeimage.com` / `api.nodeimage.com`：NodeSeek 官方配套图床，**仅在用户主动粘贴/上传图片、或点击一键获取/验证 API Key 时**发起请求。
+- 只读公开管理记录索引服务（`nsrule.bulo.top`）：**仅在用户主动点击「管理记录」按钮或在管理记录页检索时**发起只读查询，仅传递所查询的公开目标 UID/用户名/关键词，**不附带任何 Cookie 或个人凭据**（`credentials: 'omit'`）。
 - `open.er-api.com`（按需动态授权）：**仅当用户在剩余价值计算器中手动点击「刷新参考汇率」并同意浏览器授权后**发起一次公开汇率查询并缓存本地，默认零请求。
 - `contextMenus`：严格限定仅在 `nodeseek.com` 页面生效，提供划词右键快捷高亮、屏蔽与置顶操作。
 

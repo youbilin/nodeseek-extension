@@ -249,7 +249,7 @@ html[data-ns-ext-hide-join-days="1"] .ns-badge-pair.has-days > [data-ns-lv-tier]
   vertical-align: middle;
 }
 
-[data-ns-ext-lv-joined="1"] {
+[data-ns-ext-lv-joined="1"]:not(.ns-badge-pair) {
   display: inline-flex !important;
   align-items: center;
   padding: 1px 7px !important;
@@ -258,6 +258,25 @@ html[data-ns-ext-hide-join-days="1"] .ns-badge-pair.has-days > [data-ns-lv-tier]
   border-right: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   background: color-mix(in srgb, currentColor 14%, transparent);
   line-height: 1.3;
+}
+
+/* Badge-pair is only a shell. A mistaken lv-tier here paints the lv-10 black plate behind the days tag. */
+.ns-badge-pair[data-ns-ext-lv-tier],
+.ns-badge-pair[data-ns-ext-lv-joined],
+:is(html[data-ns-theme="dark"], [data-theme="dark"], html:not([data-ns-theme="light"]) body.dark-layout) .ns-badge-pair[data-ns-ext-lv-tier] {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: inherit !important;
+  text-shadow: none !important;
+  padding: 0 !important;
+}
+
+.ns-badge-pair:has(.ns-join-days-tag) + .ns-ext-join-days-pill,
+.ns-join-days-tag + .ns-ext-join-days-pill,
+section[aria-label="用户主页"] .ns-badge-pair ~ .ns-ext-join-days-pill {
+  display: none !important;
 }
 
 .ns-claude-code-lv[data-ns-ext-lv-joined="1"] {

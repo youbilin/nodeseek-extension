@@ -98,11 +98,13 @@ export async function handleProxyXhr(
       fetchBody = body.value;
     }
 
+    const targetHost = new URL(url).hostname.toLowerCase();
+    const isNodeImage = targetHost === 'nodeimage.com' || targetHost.endsWith('.nodeimage.com');
     const res = await fetch(url, {
       method,
       headers,
       body: fetchBody,
-      credentials: 'include',
+      credentials: isNodeImage ? 'include' : 'omit',
       signal: controller.signal,
     });
     const responseText = await res.text();

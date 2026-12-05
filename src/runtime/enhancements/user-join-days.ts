@@ -32,7 +32,47 @@ const HIDE_DAYS_ROOT_ATTR = 'data-ns-ext-hide-join-days';
 
 function hasNativeUpstreamDaysSibling(lvEl: HTMLElement): boolean {
   const nextSib = lvEl.nextElementSibling as HTMLElement | null;
-  return Boolean(nextSib && nextSib.classList.contains('ns-join-days-tag'));
+  if (nextSib && nextSib.classList.contains('ns-join-days-tag')) return true;
+  const pair = lvEl.closest('.ns-badge-pair');
+  return Boolean(pair?.querySelector('.ns-join-days-tag'));
+}
+
+function isDedicatedLevelEl(el: HTMLElement): boolean {
+  return (
+    el.classList.contains('ns-user-lv-tag') ||
+    el.classList.contains('ns-claude-code-lv') ||
+    el.classList.contains(NATIVE_LV_CLASS)
+  );
+}
+
+/**
+ * Themes already paint one joined Lv + `N天` nameplate. Drop the extension's
+ * second pill and any tier/joined attrs that were stamped on the pair shell
+ * (that shell was matching `/^Lv/` and picked up the lv-10 black plate).
+ */
+function releaseUpstreamJoinDays(root: ParentNode): void {
+  const stripShell = (el: HTMLElement): void => {
+    if (isDedicatedLevelEl(el)) return;
+    el.removeAttribute(LV_JOINED_ATTR);
+    if (!el.hasAttribute('data-ns-lv-tier')) el.removeAttribute('data-ns-ext-lv-tier');
+  };
+
+  root.querySelectorAll<HTMLElement>(`.${PILL_CLASS}`).forEach((el) => {
+    const prev = el.previousElementSibling;
+    if (
+      prev?.classList.contains('ns-join-days-tag') ||
+      prev?.classList.contains('ns-badge-pair') ||
+      Boolean(prev?.querySelector('.ns-join-days-tag')) ||
+      el.closest('.ns-badge-pair, section[aria-label="用户主页"], .ns-claude-code-inspector')
+    ) {
+      el.remove();
+    }
+  });
+  root.querySelectorAll<HTMLElement>(`.${RULING_BTN_CLASS}`).forEach((el) => {
+    if (el.parentElement?.querySelector('.ns-ruling-trigger-btn, .ns-join-days-tag')) el.remove();
+  });
+  if (root instanceof HTMLElement) stripShell(root);
+  root.querySelectorAll<HTMLElement>(`[${LV_JOINED_ATTR}]`).forEach(stripShell);
 }
 
 function extractUidFromUrl(str: string | null | undefined): number | null {
@@ -150,10 +190,12 @@ function enhanceInlineLevelTags(): void {
     if (lvEl.closest('.ns-claude-code-inspector, section[aria-label="用户主页"]')) continue;
     // Never attach badges on feed/post-list rows (rate-limit safety: only inside opened posts)
     if (lvEl.closest('.ns-post-row, .wb-thread-row, .tg-chat-row, .ns-claude-code-feed-row')) continue;
-    // Skip if upstream theme already rendered native `.ns-join-days-tag` right beside this Lv tag
+    // Skip if upstream theme already rendered native `.ns-join-days-tag` beside this Lv tag
     if (hasNativeUpstreamDaysSibling(lvEl)) {
-      lvEl.nextElementSibling?.nextElementSibling?.classList.contains(PILL_CLASS) &&
-        lvEl.nextElementSibling.nextElementSibling.remove();
+      const extra = lvEl.nextElementSibling?.nextElementSibling;
+      if (extra?.classList.contains(PILL_CLASS)) extra.remove();
+      const pair = lvEl.parentElement;
+      if (pair) releaseUpstreamJoinDays(pair);
       continue;
     }
 
@@ -186,6 +228,11 @@ function enhanceInlineLevelTags(): void {
 function enhanceSpaceSheet(onAsyncData: () => void): void {
   const sheets = document.querySelectorAll<HTMLElement>('section[aria-label="用户主页"]');
   for (const sheet of sheets) {
+    if (sheet.querySelector('.ns-join-days-tag')) {
+      releaseUpstreamJoinDays(sheet);
+      continue;
+    }
+
     const spaceLink = sheet.querySelector<HTMLAnchorElement>('a[href^="/space/"]');
     const uid = extractUidFromUrl(spaceLink?.getAttribute('href'));
     if (!uid) {
@@ -199,15 +246,15 @@ function enhanceSpaceSheet(onAsyncData: () => void): void {
       continue;
     }
 
-    let lvEl: HTMLElement | null = null;
+    let lvEl: HTMLElement | null = statRow.querySelector<HTMLElement>('.ns-user-lv-tag');
     let looseDaysEl: HTMLElement | null = null;
     let parsedDaysFromDom: number | null = null;
 
     for (const child of Array.from(statRow.children)) {
       if (!(child instanceof HTMLElement)) continue;
-      if (child.classList.contains(PILL_CLASS)) continue;
+      if (child.classList.contains(PILL_CLASS) || child.classList.contains('ns-badge-pair')) continue;
       const txt = (child.textContent || '').trim();
-      if (!lvEl && /^Lv\s*\d+/i.test(txt)) {
+      if (!lvEl && /^(?:等级\s*)?Lv\s*\d+\s*$/i.test(txt)) {
         lvEl = child;
       } else if (/^加入\s*(\d+)\s*天$/.test(txt)) {
         looseDaysEl = child;
@@ -266,7 +313,8 @@ function enhanceClaudeCodePeek(onAsyncData: () => void): void {
       container.querySelectorAll(`.${PILL_CLASS}`).forEach((el) => el.remove());
       continue;
     }
-    if (hasNativeUpstreamDaysSibling(lvEl)) {
+    if (container.querySelector('.ns-join-days-tag') || hasNativeUpstreamDaysSibling(lvEl)) {
+      releaseUpstreamJoinDays(container);
       continue;
     }
 
@@ -315,7 +363,7 @@ function enhanceNativePages(onAsyncData: () => void): void {
       );
       for (const el of statCandidates) {
         if (el.classList.contains(PILL_CLASS)) continue;
-        if (/^(?:等级\s*)?Lv\s*\d+/i.test((el.textContent || '').trim())) {
+        if (/^(?:等级\s*)?Lv\s*\d+\s*$/i.test((el.textContent || '').trim())) {
           const cached = peekJoinMeta(uid);
           if (cached) upsertJoinedPill(el, uid, cached, 'sheet', profileName || cached.name);
           else void fetchJoinMeta(uid).then((m) => m && onAsyncData());
