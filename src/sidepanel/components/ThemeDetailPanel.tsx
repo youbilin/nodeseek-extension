@@ -248,6 +248,15 @@ export function ThemeDetailPanel({
               checked={layout.postSheetExpanded}
               onChange={(v) => void updateLayout({ postSheetExpanded: v })}
             />
+            <SegmentedControl
+              label="帖子抽屉展开方向"
+              value={layout.postSheetSide}
+              options={[
+                { id: 'right', label: '从右侧' },
+                { id: 'left', label: '从左侧' },
+              ]}
+              onChange={(v) => void updateLayout({ postSheetSide: v })}
+            />
             <NavChipsEditor
               selectedKeys={layout.primaryNavKeys}
               onChange={(keys) => void updateLayout({ primaryNavKeys: keys })}

@@ -6,7 +6,7 @@
         Configured once in Side Panel -> "共同设置", merged automatically into
         every upstream theme's `*_settings_v1` at runtime.
      2. Per-Theme Preferences:
-        - `apple-ui`: `primaryNavKeys`, `showTopBarLevel`, `postSheetExpanded`,
+        - `apple-ui`: `primaryNavKeys`, `showTopBarLevel`, `postSheetExpanded`, `postSheetSide`,
           `autoSplitReportTabs`, `reportDockWidth` (stored in `ns_apple_settings_v1`)
         - `modern-board`: `primaryNavKeys`, `autoSplitReportTabs`, `reportDockWidth`
           (in `ns_board_settings_v1`) + `ns_board_rail_collapsed_v2`,
@@ -46,7 +46,7 @@ export const SHARED_ASSET_SUFFIXES = [
 
 /**
  * Shared `ThemeBaseSettings` fields governed by Side Panel -> "共同设置".
- * Per-theme layout fields (`primaryNavKeys`, `showTopBarLevel`, `postSheetExpanded`,
+ * Per-theme layout fields (`primaryNavKeys`, `showTopBarLevel`, `postSheetExpanded`, `postSheetSide`,
  * `autoSplitReportTabs`, `reportDockWidth`) intentionally remain per-theme.
  */
 export const SHARED_SETTINGS_FIELDS = [
@@ -132,10 +132,13 @@ export interface BridgedLocalStorageMap {
 }
 
 /* ── Theme-Specific Settings Types ───────────────────────────────────────── */
+export type PostSheetSide = 'left' | 'right';
+
 export interface PerThemeLayoutSettings {
   primaryNavKeys: string[];
   showTopBarLevel: boolean;
   postSheetExpanded: boolean;
+  postSheetSide: PostSheetSide;
   autoSplitReportTabs: boolean;
   reportDockWidth: ReportDockWidth;
 }
@@ -144,6 +147,7 @@ export const DEFAULT_PER_THEME_LAYOUT: PerThemeLayoutSettings = {
   primaryNavKeys: [...DEFAULT_PRIMARY_NAV_KEYS],
   showTopBarLevel: true,
   postSheetExpanded: false,
+  postSheetSide: 'right',
   autoSplitReportTabs: true,
   reportDockWidth: 'standard',
 };
@@ -302,6 +306,7 @@ export async function loadPerThemeLayout(storagePrefix: string): Promise<PerThem
         ? raw.showTopBarLevel
         : DEFAULT_PER_THEME_LAYOUT.showTopBarLevel,
     postSheetExpanded: Boolean(raw.postSheetExpanded),
+    postSheetSide: raw.postSheetSide === 'left' ? 'left' : 'right',
     autoSplitReportTabs:
       typeof raw.autoSplitReportTabs === 'boolean'
         ? raw.autoSplitReportTabs
