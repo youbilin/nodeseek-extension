@@ -14,6 +14,7 @@ const radarMod = await import(pathToFileURL(join(buildDir, 'radar-parser.mjs')).
 const replyTreeMod = await import(pathToFileURL(join(buildDir, 'reply-tree.mjs')).href);
 const replyComposerMod = await import(pathToFileURL(join(buildDir, 'reply-composer.mjs')).href);
 const paginationMod = await import(pathToFileURL(join(buildDir, 'post-pagination.mjs')).href);
+const rulingMod = await import(pathToFileURL(join(buildDir, 'ruling.mjs')).href);
 
 test('computeJoinDays calculates registration days accurately across date formats', () => {
   const now = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -589,6 +590,35 @@ test('post-pagination sparse window skips intermediate pages cleanly on last-pag
   assert.equal(paginationMod.isFloorAfterGap(490, gap, 10), false);
   assert.equal(paginationMod.isFloorAfterGap(491, gap, 10), true);
 });
+
+test('ruling helpers format moderation actions, partition exact user matches & build floor links', () => {
+  const actions = rulingMod.formatRulingAction(
+    JSON.stringify({
+      coin: { reason: '灌水刷屏', coin_diff: -5 },
+      suspend: { status: true, value: 3 },
+      postSummary: { locked: true, category: 'trade' },
+    }),
+    [{ key: 'trade', cn_text: '交易' }]
+  );
+  assert.deepEqual(actions, ['因「灌水刷屏」被 -5 鸡腿', '移动至「交易」版块', '锁定帖子', '禁言 3 天']);
+  assert.equal(rulingMod.isWarningRulingLine(actions[0]), true);
+  assert.equal(rulingMod.isWarningRulingLine(actions[1]), false);
+  assert.equal(rulingMod.isWarningRulingLine(actions[2]), true);
+  assert.equal(rulingMod.isWarningRulingLine(actions[3]), true);
+
+  const items = [
+    { id: 1, target_member_id: 42, target_member_name: 'Alice', post_id: 900, floor_index: 0, request: '{}', admin_member_id: 1, admin_member_name: 'Admin', comment_id: 0, created_at: '' },
+    { id: 2, target_member_id: 99, target_member_name: 'Alice2', post_id: 901, floor_index: 15, request: '{}', admin_member_id: 1, admin_member_name: 'Admin', comment_id: 1, created_at: '' },
+    { id: 3, target_member_id: 42, target_member_name: 'AliceOld', post_id: 902, floor_index: 25, request: '{}', admin_member_id: 1, admin_member_name: 'Admin', comment_id: 2, created_at: '' },
+  ];
+  const part = rulingMod.partitionUserRulings(items, { uid: 42, name: 'alice' });
+  assert.deepEqual(part.exact.map((x) => x.id), [1, 3]);
+  assert.deepEqual(part.related.map((x) => x.id), [2]);
+
+  assert.equal(rulingMod.buildRulingPostHref({ post_id: 900, floor_index: 0 }), '/post-900-1');
+  assert.equal(rulingMod.buildRulingPostHref({ post_id: 901, floor_index: 15 }), '/post-901-2#15');
+});
+
 
 
 

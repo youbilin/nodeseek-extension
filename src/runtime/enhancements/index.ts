@@ -158,7 +158,7 @@ function classifyMutationTarget(target: Node): number {
   if (!el) return MASK_ALL;
   if (
     el.closest(
-      '.ns-ext-toast, .ns-ext-hl-dock, .ns-ext-note-modal-backdrop, .ns-ext-dm-search-bar, .ns-ext-native-restore-bar, .ns-ext-sponsor-strip, .ns-ext-rt-bar, .ns-ext-rt-parent-wrap, .ns-ext-rt-branch-wrap'
+      '.ns-ext-toast, .ns-ext-hl-dock, .ns-ext-note-modal-backdrop, .ns-rm-bg, .ns-ext-dm-search-bar, .ns-ext-native-restore-bar, .ns-ext-sponsor-strip, .ns-ext-rt-bar, .ns-ext-rt-parent-wrap, .ns-ext-rt-branch-wrap'
     )
   ) {
     return 0;

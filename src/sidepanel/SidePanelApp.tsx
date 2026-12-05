@@ -561,7 +561,7 @@ export function SidePanelApp() {
           <div class="sp-whats-new-body">
             <strong>已更新至 v{whatsNew.version}</strong>
             <span>
-              大版本升级：跨页按需回复树、一键直达评论末页、修复编辑评论时引用/回复误发新楼层、修复全主题快捷上下滑按钮遮挡回帖按钮，以及防限流徽章与跨端表情同步。
+              新增注册天数旁「管理记录」一键查验浮层（全主题 + 原版通用），同步包含跨页回复树、直达评论末页、编辑评论引用/回复修复与全主题防遮挡布局。
             </span>
           </div>
           <button

@@ -10,6 +10,7 @@
      - Native NodeSeek posts & floors: renders a compact joined `LvX | N天` badge.
    ========================================================================== */
 
+import { openUserRulingModal } from '@ns-shared/services/user-ruling-modal';
 import {
   computeJoinDays,
   resolveDaysTier,
@@ -23,6 +24,7 @@ import {
 } from './user-meta-cache';
 
 const PILL_CLASS = 'ns-ext-join-days-pill';
+const RULING_BTN_CLASS = 'ns-ext-ruling-btn';
 const NATIVE_LV_CLASS = 'ns-ext-native-lv-pill';
 const LV_JOINED_ATTR = 'data-ns-ext-lv-joined';
 const REPLACED_DAYS_ATTR = 'data-ns-ext-replaced-days';
@@ -57,11 +59,50 @@ function applyLevelTierAttr(lvEl: HTMLElement, explicitLevel?: number | null): v
   }
 }
 
+function upsertRulingButton(
+  daysPill: HTMLElement,
+  uid: number,
+  userName: string | undefined,
+  variant: 'sheet' | 'cc' | 'inline'
+): void {
+  const parent = daysPill.parentElement;
+  if (parent?.querySelector('.ns-ruling-trigger-btn')) return;
+
+  const uidStr = String(uid);
+  const resolvedName = (userName || peekJoinMeta(uid)?.name || '').trim();
+  const title = `查看 ${resolvedName || `UID ${uid}`} 的管理记录`;
+
+  const next = daysPill.nextElementSibling as HTMLElement | null;
+  if (next && next.classList.contains(RULING_BTN_CLASS)) {
+    next.dataset.nsExtRulingUid = uidStr;
+    if (resolvedName) next.dataset.nsExtRulingName = resolvedName;
+    if (next.title !== title) next.title = title;
+    return;
+  }
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `${RULING_BTN_CLASS}${variant === 'inline' ? ' is-inline' : ''}`;
+  btn.dataset.nsExtRulingUid = uidStr;
+  if (resolvedName) btn.dataset.nsExtRulingName = resolvedName;
+  btn.textContent = '管理记录';
+  btn.title = title;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const targetUid = Number(btn.dataset.nsExtRulingUid) || uid;
+    const targetName = (btn.dataset.nsExtRulingName || peekJoinMeta(targetUid)?.name || '').trim();
+    openUserRulingModal({ uid: targetUid, name: targetName || undefined });
+  });
+  daysPill.insertAdjacentElement('afterend', btn);
+}
+
 function upsertJoinedPill(
   lvEl: HTMLElement,
   uid: number,
   meta: { days: number; dateStr: string | null },
-  variant: 'sheet' | 'cc' | 'inline'
+  variant: 'sheet' | 'cc' | 'inline',
+  userName?: string
 ): void {
   const uidStr = String(uid);
   const label = `${meta.days}天`;
@@ -83,6 +124,7 @@ function upsertJoinedPill(
       nextSib.setAttribute('data-ns-ext-days-tier', daysTier);
     }
     if (nextSib.title !== tooltip) nextSib.title = tooltip;
+    upsertRulingButton(nextSib, uid, userName, variant);
     return;
   }
 
@@ -93,6 +135,7 @@ function upsertJoinedPill(
   pill.textContent = label;
   pill.title = tooltip;
   lvEl.insertAdjacentElement('afterend', pill);
+  upsertRulingButton(pill, uid, userName, variant);
 }
 
 /**
@@ -263,6 +306,10 @@ function enhanceNativePages(onAsyncData: () => void): void {
   if (pathMatch) {
     const uid = parseInt(pathMatch[1], 10);
     if (Number.isFinite(uid) && uid > 0) {
+      const profileName = (
+        document.querySelector('.nsk-profile .Username, .user-head .Username, .member-info .Username')
+          ?.textContent || ''
+      ).trim();
       const statCandidates = document.querySelectorAll<HTMLElement>(
         '.nsk-profile .user-stat span, .user-card .user-stat span, .member-info span'
       );
@@ -270,7 +317,7 @@ function enhanceNativePages(onAsyncData: () => void): void {
         if (el.classList.contains(PILL_CLASS)) continue;
         if (/^(?:等级\s*)?Lv\s*\d+/i.test((el.textContent || '').trim())) {
           const cached = peekJoinMeta(uid);
-          if (cached) upsertJoinedPill(el, uid, cached, 'sheet');
+          if (cached) upsertJoinedPill(el, uid, cached, 'sheet', profileName || cached.name);
           else void fetchJoinMeta(uid).then((m) => m && onAsyncData());
           break;
         }
@@ -315,7 +362,8 @@ function enhanceNativePages(onAsyncData: () => void): void {
     const displayLv = typeof extLv === 'number' ? Math.max(extLv, cached.rank ?? 0) : cached.rank;
     const lvText = typeof displayLv === 'number' ? `Lv${displayLv}` : 'Lv?';
     if (lvSpan.textContent !== lvText) lvSpan.textContent = lvText;
-    upsertJoinedPill(lvSpan, uid, cached, 'inline');
+    const authorName = (a.textContent || '').trim() || cached.name;
+    upsertJoinedPill(lvSpan, uid, cached, 'inline', authorName);
   }
 
   for (const uid of toFetch) {
@@ -327,7 +375,7 @@ function enhanceNativePages(onAsyncData: () => void): void {
 
 export function clearProfileJoinDaysEnhancements(): void {
   document
-    .querySelectorAll<HTMLElement>(`.${PILL_CLASS}, .${NATIVE_LV_CLASS}`)
+    .querySelectorAll<HTMLElement>(`.${PILL_CLASS}, .${RULING_BTN_CLASS}, .${NATIVE_LV_CLASS}`)
     .forEach((el) => el.remove());
   document.querySelectorAll<HTMLElement>(`[${LV_JOINED_ATTR}]`).forEach((el) => {
     el.removeAttribute(LV_JOINED_ATTR);

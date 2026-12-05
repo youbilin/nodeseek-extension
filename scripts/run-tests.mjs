@@ -27,6 +27,7 @@ try {
       'reply-tree': resolve(upstreamRoot, 'shared/utils/reply-tree.ts'),
       'reply-composer': resolve(upstreamRoot, 'shared/utils/reply-composer.ts'),
       'post-pagination': resolve(upstreamRoot, 'shared/utils/post-pagination.ts'),
+      ruling: resolve(upstreamRoot, 'shared/utils/ruling.ts'),
     },
     outdir: tempDir,
     bundle: true,

@@ -35,6 +35,7 @@ const CONTRACTS = [
       'ns-prose',
       'ns-sheet-stage',
       'ns-sheet-quickjump',
+      'ns-ruling-trigger-btn',
     ],
   },
   {
@@ -52,6 +53,7 @@ const CONTRACTS = [
       'ns-prose',
       'ns-sheet-stage',
       'ns-sheet-quickjump',
+      'ns-ruling-trigger-btn',
     ],
   },
   {
@@ -69,6 +71,7 @@ const CONTRACTS = [
       'ns-prose',
       'tg-chat-stage',
       'tg-quickjump',
+      'ns-ruling-trigger-btn',
     ],
   },
   {
@@ -87,6 +90,7 @@ const CONTRACTS = [
       'ns-prose',
       'ns-claude-code-thread-stage',
       'ns-claude-code-quickjump',
+      'ns-ruling-trigger-btn',
     ],
   },
 ];

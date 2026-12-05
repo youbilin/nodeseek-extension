@@ -10,6 +10,7 @@
 import { computeJoinDays, formatJoinDate } from '../../shared/ext-enhancements';
 
 export interface CachedJoinMeta {
+  name?: string;
   days: number;
   dateStr: string | null;
   rank?: number;
@@ -130,6 +131,7 @@ export function setJoinMetaCache(uid: number, meta: CachedJoinMeta): void {
     map.set(uid, {
       ...prev,
       uid,
+      name: meta.name ?? prev.name,
       days: meta.days,
       dateStr: meta.dateStr ?? prev.dateStr ?? null,
       rank: meta.rank ?? prev.rank,
@@ -143,6 +145,7 @@ export function setJoinMetaCache(uid: number, meta: CachedJoinMeta): void {
     }
     map.set(uid, {
       uid,
+      name: meta.name,
       days: meta.days,
       dateStr: meta.dateStr,
       rank: meta.rank,
@@ -161,6 +164,7 @@ export function peekJoinMeta(uid: number): CachedJoinMeta | null {
     return null;
   }
   return {
+    name: hit.name,
     days: hit.days,
     dateStr: hit.dateStr ?? null,
     rank: hit.rank,
@@ -218,8 +222,9 @@ export async function fetchJoinMeta(uid: number): Promise<CachedJoinMeta | null>
         return null;
       }
       const json = (await res.json()) as {
-        detail?: { created_at?: string; created_at_str?: string; rank?: number; coin?: number };
-        data?: { created_at?: string; created_at_str?: string; rank?: number; coin?: number };
+        detail?: { member_name?: string; created_at?: string; created_at_str?: string; rank?: number; coin?: number };
+        data?: { member_name?: string; created_at?: string; created_at_str?: string; rank?: number; coin?: number };
+        member_name?: string;
         created_at?: string;
         created_at_str?: string;
         rank?: number;
@@ -235,6 +240,7 @@ export async function fetchJoinMeta(uid: number): Promise<CachedJoinMeta | null>
       rateLimitStreak = 0;
       failedCooldownUntil.delete(uid);
       const meta: CachedJoinMeta = {
+        name: typeof profile.member_name === 'string' && profile.member_name.trim() ? profile.member_name.trim() : undefined,
         days,
         dateStr:
           formatJoinDate(rawDate) ||
